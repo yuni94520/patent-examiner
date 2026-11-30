@@ -135,3 +135,13 @@ if(fail)process.exit(1);
   t('normTxt 先做概念正規化再翻譯',h.indexOf('ConceptLexicon.normalize(t)')<h.indexOf("for(const [p,r] of ZH_EN) t=t.replace"));
   console.log(`LEXICON RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }
+// 10. 國家教育研究院學術名詞 CSV（英文名稱、中文名稱、中國大陸譯名）
+{
+  const L=require(path.join(root,'concept-lexicon.js'));
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  const csv='序號,英文名稱,中文名稱,中國大陸譯名,來源網站\n1,packet,封包,分组,x\n2,Packet,分封,,x\n3,buffer,緩衝器,缓冲器,x\n';
+  const e=L.parse(csv);t('一詞多譯合併為一個概念',e.length===2&&e[0].forms.includes('分封')&&e[0].forms.includes('分组'));
+  L.build(e);const tag=x=>(x.match(/\bc[0-9a-z]+\b/g)||[]);
+  t('台灣譯名、大陸譯名、英文對到同一代號',tag(L.normalize('封包'))[0]===tag(L.normalize('分组'))[0]&&tag(L.normalize('a packet'))[0]===tag(L.normalize('封包'))[0]);
+  L.clear();console.log(`NAER RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}
