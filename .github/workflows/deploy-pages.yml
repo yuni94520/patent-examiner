@@ -30,6 +30,7 @@ jobs:
           mkdir -p _site/rules
           cp index.html vocab.js rule-engine-v4.js prompt-screening-policy.js concept-lexicon.js case-identity.js rebuttal-criteria.js search-formula-check.js manifest.webmanifest sw.js icon.svg _site/
           cp rules/examiner-rules-v4.js _site/rules/
+          mkdir -p _site/lexicons && cp lexicons/*.json _site/lexicons/
           touch _site/.nojekyll
 
       - name: Configure GitHub Pages

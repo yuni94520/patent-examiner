@@ -74,7 +74,7 @@ if(fail)process.exit(1);
   t('沒有可調權重的 range 輸入',!/type="range"/.test(h));
   t('S/X/U 分頁存在',/id="layer-sxu"/.test(h));
   t('S/X/U 門檻為常數',/const SXU_S_MIN=80;/.test(h));
-  t('只有語意端點會呼叫外部模型',(h.match(/fetch\(/g)||[]).length===1&&/async function fetchEmbeddings/.test(h));
+  t('只有語意端點會呼叫外部模型（其餘 fetch 只讀本站 lexicons/）',(h.match(/fetch\((?!'lexicons\/)/g)||[]).length===1&&/async function fetchEmbeddings/.test(h));
   console.log(`UI RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }
 // 7. 語意模型連線：Gemini 請求格式與回應解析；詞庫跨語言
