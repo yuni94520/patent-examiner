@@ -1,0 +1,77 @@
+// 概念詞庫（中英雙語）：把同一技術概念的所有中英文詞形，正規化成同一個概念代號。
+// 用法參照半導體製程審查科《半導體製程雙語詞彙庫》欄位：中文詞彙、中文同義詞（、分隔）、英文詞彙、英文同義詞（, 分隔）、主分類。
+// 純規則、可重現；詞庫內容只存在使用者瀏覽器（IndexedDB），不放在公開 repo。
+(function(root,factory){
+  const api=factory();
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  else root.ConceptLexicon=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  const KEYS={
+    zh:['中文詞彙','中文主詞','中文','zh','chinese','term_zh'],
+    zhSyn:['中文同義詞','中文同义词','zh_synonyms','chinese_synonyms','synonyms_zh'],
+    en:['英文詞彙','英文主詞','英文','en','english','term_en'],
+    enSyn:['英文同義詞','en_synonyms','english_synonyms','synonyms_en'],
+    cat:['主分類','分類','category'],
+  };
+  const pick=(o,ks)=>{for(const k of ks)if(o[k]!=null&&String(o[k]).trim())return String(o[k]);return '';};
+  const splitList=s=>String(s||'').split(/[、,，;；\n|]/).map(x=>x.trim()).filter(Boolean);
+  const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+  const isLatin=ch=>/[a-z0-9]/.test(ch||'');
+
+  function parseCSV(text){
+    const rows=[];let row=[],cell='',q=false;
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=c;continue;}
+      if(c==='"')q=true;else if(c===','){row.push(cell);cell='';}
+      else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+      else cell+=c;
+    }
+    if(cell||row.length){row.push(cell);rows.push(row);}
+    const head=(rows.shift()||[]).map(h=>h.replace(/^﻿/,'').trim());
+    return rows.filter(r=>r.some(x=>x.trim())).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]??''])));
+  }
+  function parse(text){
+    const t=String(text||'').trim();
+    let arr;
+    if(t.startsWith('[')||t.startsWith('{')){const j=JSON.parse(t);arr=Array.isArray(j)?j:(j.entries||j.terms||j.data||j.vocabulary||[]);}
+    else arr=parseCSV(t);
+    const out=[];
+    for(const o of arr){
+      const zh=pick(o,KEYS.zh),en=pick(o,KEYS.en);
+      const forms=[zh,...splitList(pick(o,KEYS.zhSyn)),en,...splitList(pick(o,KEYS.enSyn))].map(x=>x.trim()).filter(x=>x.length>=2);
+      if(!forms.length||!(zh||en))continue;
+      out.push({zh,en,cat:pick(o,KEYS.cat),forms:[...new Set(forms)]});
+    }
+    return out;
+  }
+
+  let trie=null,info={concepts:0,forms:0};
+  function build(entries){
+    const t=new Map();let nf=0;
+    entries.forEach((e,i)=>{
+      const tag=` c${(i+1).toString(36)} ${norm(e.en||'')} `;
+      for(const f of e.forms){
+        const k=norm(f);if(k.length<2)continue;
+        let node=t;for(const ch of k){if(!node.has(ch))node.set(ch,new Map());node=node.get(ch);}
+        if(!node.has('$')){node.set('$',tag);nf++;}
+      }
+    });
+    trie=entries.length?t:null;info={concepts:entries.length,forms:nf};
+    return info;
+  }
+  // 由左到右最長比對；英文詞形須在單字邊界上，避免 "gate" 命中 "aggregate"
+  function normalize(text){
+    if(!trie)return text;
+    const s=String(text??'').normalize('NFKC'),low=s.toLowerCase();
+    let out='',i=0;
+    while(i<low.length){
+      let node=trie,j=i,hit=-1,tag='';
+      while(j<low.length&&node.has(low[j])){node=node.get(low[j]);j++;if(node.has('$')){const latinEdge=isLatin(low[i])&&(isLatin(low[i-1])||isLatin(low[j]));if(!latinEdge){hit=j;tag=node.get('$');}}}
+      if(hit>i){out+=tag;i=hit;}else{out+=s[i];i++;}
+    }
+    return out;
+  }
+  return {parse,build,normalize,ready:()=>!!trie,info:()=>({...info}),clear:()=>{trie=null;info={concepts:0,forms:0};}};
+});

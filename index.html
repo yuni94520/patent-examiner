@@ -440,6 +440,14 @@ select option{background:var(--s2);}
           </div>
         </div>
 
+        <details class="card" id="lexBox" style="padding:.6rem 1rem;">
+          <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">概念詞庫（中英雙語，純規則）<span id="lexState" style="margin-left:8px;"></span></summary>
+          <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
+            <div class="info-box">載入雙語詞彙庫（JSON 或 CSV；欄位：中文詞彙、中文同義詞、英文詞彙、英文同義詞、主分類）。同一概念的中英文詞形會換成同一個概念代號，詞彙、概念與 8D 比對都能跨語言對上。詞庫只存在這台電腦的瀏覽器。</div>
+            <div class="btn-row"><input type="file" id="lexFile" accept=".json,.csv"/><button class="btn-local" onclick="loadLexiconFile()">載入</button><button class="btn-ghost" onclick="clearLexicon()">移除</button></div>
+          </div>
+        </details>
+
         <details class="card" id="semModelBox" style="padding:.6rem 1rem;">
           <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">語意模型連線（選用；未設定時全部用純規則）<span id="semModelState" style="margin-left:8px;"></span></summary>
           <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
@@ -722,6 +730,7 @@ select option{background:var(--s2);}
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="prompt-screening-policy.js"></script>
+<script src="concept-lexicon.js"></script>
 <script src="case-identity.js"></script>
 <script src="rebuttal-criteria.js"></script>
 <script src="search-formula-check.js"></script>
@@ -806,6 +815,7 @@ const PATS  = _V ? (_V.PATS||{}) : {};
 function clamp(v,a=0,b=1){return Math.max(a,Math.min(b,v));}
 function normTxt(text=''){
   let t=String(text).normalize('NFKC');
+  if(typeof ConceptLexicon!=='undefined'&&ConceptLexicon.ready()) t=ConceptLexicon.normalize(t); // 概念詞庫：中英詞形→同一概念代號
   if(/[\u4e00-\u9fff]/.test(t)) for(const [p,r] of ZH_EN) t=t.replace(p,' '+r+' ');
   for(const [p,r] of SYN) t=t.replace(p,' '+r+' ');
   return t.toLowerCase().replace(/[“”‘’]/g,'"').replace(/\s+/g,' ').trim();
@@ -2138,6 +2148,18 @@ function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localSto
 // 申復判斷 · 檢索式格式檢查 · 標的名稱（皆不影響相似度分數）
 // ═══════════════════════════════════════
 let _lastPairId=null,_lastRb=null;
+const LEX_DB='pat_sim_lexicon',LEX_STORE='kv';
+function lexDb(){return new Promise((ok,no)=>{const r=indexedDB.open(LEX_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(LEX_STORE);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function lexPut(v){const d=await lexDb();return new Promise((ok,no)=>{const tx=d.transaction(LEX_STORE,'readwrite');v==null?tx.objectStore(LEX_STORE).delete('raw'):tx.objectStore(LEX_STORE).put(v,'raw');tx.oncomplete=ok;tx.onerror=()=>no(tx.error);});}
+async function lexGet(){const d=await lexDb();return new Promise((ok,no)=>{const r=d.transaction(LEX_STORE).objectStore(LEX_STORE).get('raw');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>no(r.error);});}
+function renderLexState(){const el=document.getElementById('lexState');if(!el)return;const i=ConceptLexicon.info();el.textContent=ConceptLexicon.ready()?`● 已載入 ${i.concepts.toLocaleString()} 個概念、${i.forms.toLocaleString()} 個詞形`:'○ 未載入';}
+async function loadLexiconFile(){
+  const f=document.getElementById('lexFile').files[0];if(!f){toast('請先選擇詞庫檔',true);return;}
+  try{const raw=await f.text();const e=ConceptLexicon.parse(raw);if(!e.length)throw new Error('沒有可用的詞條，請確認欄位名稱');ConceptLexicon.build(e);await lexPut(raw);renderLexState();toast(`已載入概念詞庫：${e.length} 個概念`);}
+  catch(err){toast('詞庫載入失敗：'+err.message,true);}
+}
+async function clearLexicon(){ConceptLexicon.clear();try{await lexPut(null);}catch{}renderLexState();toast('已移除概念詞庫');}
+(async()=>{try{if(typeof indexedDB==='undefined')return;const raw=await lexGet();if(raw){ConceptLexicon.build(ConceptLexicon.parse(raw));}}catch{}renderLexState();})();
 async function runBench(){
   const f=document.getElementById('benchFile').files[0],st=document.getElementById('benchStatus');
   if(!f){toast('請先選擇測試集 JSON',true);return;}

@@ -117,3 +117,21 @@ if(fail)process.exit(1);
   t('瀏覽器模型不走 fetch',/if\(ep\.startsWith\('browser:'\)\)\{const part=await browserEmbed/.test(h));
   console.log(`OPEN-MODEL RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }
+// 9. 概念詞庫：中英詞形正規化成同一代號
+{
+  const L=require(path.join(root,'concept-lexicon.js'));
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  const csv='中文詞彙,中文同義詞,英文詞彙,英文同義詞,主分類\n淺溝槽隔離,淺溝渠隔離、STI結構,shallow trench isolation,"STI, shallow-trench isolation",製程\n閘極,閘電極,gate,gate electrode,元件\n';
+  const e=L.parse(csv);t('CSV 解析 2 筆',e.length===2&&e[0].forms.includes('淺溝渠隔離'));
+  const j=L.parse(JSON.stringify([{中文詞彙:'磊晶',中文同義詞:'外延',英文詞彙:'epitaxy',英文同義詞:'epitaxial growth, epi'}]));t('JSON 解析',j.length===1);
+  L.build(e);t('已啟用',L.ready()&&L.info().concepts===2);
+  const a=L.normalize('形成淺溝渠隔離於基板'),b=L.normalize('forming a Shallow Trench Isolation in the substrate');
+  const tag=x=>(x.match(/\bc[0-9a-z]+\b/g)||[]);
+  t('中英對到同一代號',tag(a)[0]&&tag(a)[0]===tag(b)[0]);
+  t('英文需在單字邊界：aggregate 不命中 gate',tag(L.normalize('aggregate value')).length===0);
+  t('最長詞優先：gate electrode 命中一次',tag(L.normalize('the gate electrode is')).length===1);
+  L.clear();t('移除後不改文字',L.normalize('淺溝渠隔離')==='淺溝渠隔離');
+  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  t('normTxt 先做概念正規化再翻譯',h.indexOf('ConceptLexicon.normalize(t)')<h.indexOf("for(const [p,r] of ZH_EN) t=t.replace"));
+  console.log(`LEXICON RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}

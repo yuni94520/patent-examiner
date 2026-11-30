@@ -1,0 +1,4 @@
+date: 2026-11-30
+original: index.html, sw.js, .github/workflows/deploy-pages.yml
+source_sha: 1ec4040a4c51b6337c37ff53b52005aa8115092f
+reason: 新增概念詞庫匯入（參照半導體科雙語詞彙庫欄位），預設不啟用
