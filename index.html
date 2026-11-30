@@ -813,7 +813,14 @@ const SYN   = _V ? (_V.SYN||[]) : [];
 const PATS  = _V ? (_V.PATS||{}) : {};
 
 function clamp(v,a=0,b=1){return Math.max(a,Math.min(b,v));}
+// 同一段文字在一次比對中會被正規化數千次；快取結果（輸出不變），詞庫變動時以詞形數區隔
+const _normCache=new Map();
 function normTxt(text=''){
+  const k=(typeof ConceptLexicon!=='undefined'&&ConceptLexicon.ready()?ConceptLexicon.info().forms:0)+'|'+String(text);
+  const c=_normCache.get(k);if(c!==undefined)return c;
+  const r=_normTxtRaw(text);if(_normCache.size>20000)_normCache.clear();_normCache.set(k,r);return r;
+}
+function _normTxtRaw(text=''){
   let t=String(text).normalize('NFKC');
   if(typeof ConceptLexicon!=='undefined'&&ConceptLexicon.ready()) t=ConceptLexicon.normalize(t); // 概念詞庫：中英詞形→同一概念代號
   if(/[\u4e00-\u9fff]/.test(t)) for(const [p,r] of ZH_EN) t=t.replace(p,' '+r+' ');
