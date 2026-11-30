@@ -47,31 +47,37 @@
     return out;
   }
 
-  let trie=null,info={concepts:0,forms:0};
+  // 省記憶體的索引：詞形→代號的 Map，加上「首字→可能長度」表；比對時由長到短試
+  let dict=null,lens=null,info={concepts:0,forms:0};
   function build(entries){
-    const t=new Map();let nf=0;
+    const d=new Map(),l=new Map();
     entries.forEach((e,i)=>{
       const tag=` c${(i+1).toString(36)} ${norm(e.en||'')} `;
       for(const f of e.forms){
-        const k=norm(f);if(k.length<2)continue;
-        let node=t;for(const ch of k){if(!node.has(ch))node.set(ch,new Map());node=node.get(ch);}
-        if(!node.has('$')){node.set('$',tag);nf++;}
+        const k=norm(f);if(k.length<2||d.has(k))continue;
+        d.set(k,tag);
+        const a=l.get(k[0])||[];if(!a.includes(k.length))a.push(k.length);l.set(k[0],a);
       }
     });
-    trie=entries.length?t:null;info={concepts:entries.length,forms:nf};
+    for(const a of l.values())a.sort((x,y)=>y-x);
+    dict=entries.length?d:null;lens=entries.length?l:null;info={concepts:entries.length,forms:d.size};
     return info;
   }
   // 由左到右最長比對；英文詞形須在單字邊界上，避免 "gate" 命中 "aggregate"
   function normalize(text){
-    if(!trie)return text;
+    if(!dict)return text;
     const s=String(text??'').normalize('NFKC'),low=s.toLowerCase();
     let out='',i=0;
     while(i<low.length){
-      let node=trie,j=i,hit=-1,tag='';
-      while(j<low.length&&node.has(low[j])){node=node.get(low[j]);j++;if(node.has('$')){const latinEdge=isLatin(low[i])&&(isLatin(low[i-1])||isLatin(low[j]));if(!latinEdge){hit=j;tag=node.get('$');}}}
-      if(hit>i){out+=tag;i=hit;}else{out+=s[i];i++;}
+      const cand=lens.get(low[i]);let hit=0,tag='';
+      if(cand)for(const n of cand){
+        if(i+n>low.length)continue;
+        const k=low.slice(i,i+n),v=dict.get(k);
+        if(v&&!(isLatin(low[i])&&(isLatin(low[i-1])||isLatin(low[i+n])))){hit=n;tag=v;break;}
+      }
+      if(hit){out+=tag;i+=hit;}else{out+=s[i];i++;}
     }
     return out;
   }
-  return {parse,build,normalize,ready:()=>!!trie,info:()=>({...info}),clear:()=>{trie=null;info={concepts:0,forms:0};}};
+  return {parse,build,normalize,ready:()=>!!dict,info:()=>({...info}),clear:()=>{dict=null;lens=null;info={concepts:0,forms:0};}};
 });
