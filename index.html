@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>專利相似度比對 v3.10.0</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#080a14">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -399,22 +402,6 @@ select option{background:var(--s2);}
 
 <div class="shell">
   <aside>
-    <!-- v3.6 校準引擎（沿用 v3.5 scoring core） -->
-    <div>
-      <div class="sb-hd">校準引擎</div>
-      <div class="calib-block">
-        <div class="calib-label">◈ Isotonic 分數校準</div>
-        <div class="calib-line" id="calibInfo">已標記樣本 <b>0</b> 筆<br>模式：Baseline raw score</div>
-        <button class="btn-calib" onclick="refitCalib(true)">重新擬合</button>
-      </div>
-    </div>
-
-    <!-- 8D 權重 -->
-    <div>
-      <div class="sb-hd">8 維屬性權重</div>
-      <div class="w-list" id="wList"></div>
-    </div>
-
     <!-- 歷史 -->
     <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-height:0;">
       <div class="sb-hd">比對歷史</div>
@@ -424,10 +411,11 @@ select option{background:var(--s2);}
 
   <div class="main">
     <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('compare',this)">相似度比對</button>
-      <button class="tab-btn" onclick="switchTab('multi',this)">批量引證</button>
-      <button class="tab-btn" onclick="switchTab('keyword',this)">關鍵字提取</button>
-      <button class="tab-btn" onclick="switchTab('draft',this)">制式意見稿</button>
+      <button class="tab-btn" onclick="switchTab('keyword',this)">① 檢索式</button>
+      <button class="tab-btn active" onclick="switchTab('compare',this)">② 相似度比對</button>
+      <button class="tab-btn" onclick="switchTab('multi',this)">②b 批量引證</button>
+      <button class="tab-btn" onclick="switchTab('rebuttal',this)">③ 申復判斷</button>
+      <button class="tab-btn" onclick="switchTab('draft',this)">④ 意見稿</button>
     </div>
 
     <!-- ══ TAB 1: 相似度比對 ══ -->
@@ -451,6 +439,20 @@ select option{background:var(--s2);}
             </div>
           </div>
         </div>
+
+        <details class="card" id="semModelBox" style="padding:.6rem 1rem;">
+          <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">語意模型連線（選用；未設定時全部用純規則）<span id="semModelState" style="margin-left:8px;"></span></summary>
+          <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
+            <div class="frow">
+              <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="gemini">Google Gemini Embedding</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
+              <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" placeholder="gemini-embedding-001" /></div>
+            </div>
+            <div class="fg"><label>API 金鑰（只存在這台電腦的瀏覽器）</label><input type="password" id="semCfgKey" autocomplete="off" placeholder="Gemini API key" /></div>
+            <div class="fg"><label>自訂端點網址</label><input type="text" id="semCfgUrl" placeholder="https://…" /></div>
+            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到模型取向量；其餘比對都在本機以規則計算。金鑰請在 Google Cloud 限制可用網域。</div>
+            <div class="btn-row"><button class="btn-local" onclick="saveSemanticCfg()">儲存</button><button class="btn-local" onclick="testSemanticEndpoint()">測試連線</button><button class="btn-ghost" onclick="clearSemanticCfg()">清除</button><span id="semanticStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
+          </div>
+        </details>
 
         <div class="btn-row">
           <button class="btn-run" id="runBtn" onclick="runCompare()">
@@ -478,9 +480,10 @@ select option{background:var(--s2);}
           </div>
           <div class="score-body">
             <div class="slayer-tabs">
-              <button class="slayer-btn active" onclick="showLayer('overview',this)">融合總覽</button>
-              <button class="slayer-btn" onclick="showLayer('elem',this)">元件證據</button>
-              <button class="slayer-btn" onclick="showLayer('8d',this)">8D 維度</button>
+              <button class="slayer-btn active" onclick="showLayer('overview',this)">① 發現：排序分數</button>
+              <button class="slayer-btn" onclick="showLayer('sxu',this)">② 驗證：S／X／U</button>
+              <button class="slayer-btn" onclick="showLayer('elem',this)">元件證據明細</button>
+              <button class="slayer-btn" onclick="showLayer('8d',this)">8D 結構參考</button>
             </div>
 
             <div class="slayer-pane active" id="layer-overview">
@@ -495,6 +498,17 @@ select option{background:var(--s2);}
               <div style="font-family:var(--mono);font-size:10px;color:var(--mt);line-height:1.75;padding:4px 0;white-space:pre-wrap;" id="ovExplain"></div>
               <div class="gate-box" id="gateBox"></div>
               <div class="tier-desc-box" id="tierDescBox"></div>
+            </div>
+
+            <div class="slayer-pane" id="layer-sxu">
+              <div class="elem-hd">
+                <div class="elem-hd-lbl">技術條件驗證（規則判斷，與排序分數分開）</div>
+                <div style="flex:1;height:1px;background:var(--bd);margin-left:8px;"></div>
+                <div id="sxuSummary" style="margin-left:8px;font-family:var(--mono);font-size:10px;"></div>
+              </div>
+              <div class="gate-box" id="sxuWarn"></div>
+              <div class="elem-rows" id="sxuRows"></div>
+              <div style="font-family:var(--mono);font-size:9px;color:var(--mt);padding-top:6px;">S＝引證直接揭露（規則直接分數 ≥ 80）　U＝待確認（僅能推論或證據不足）　X＝規則偵測到的衝突。門檻固定，不可調整，也不影響排序分數。</div>
             </div>
 
             <div class="slayer-pane" id="layer-elem">
@@ -513,10 +527,10 @@ select option{background:var(--s2);}
           </div>
           <div style="padding:0 1.25rem 1rem;">
             <div class="vfy-row" id="vfyRow">
-              <span class="vfy-lbl">人工驗證標記（回饋 Isotonic 校準）：</span>
+              <span class="vfy-lbl">審查官確認（記錄到驗證庫）：</span>
               <span class="vfy-badge" id="vfyBadge"></span>
-              <button class="btn-vfy sep" onclick="doVerify(1)">✅ 確認為 SEP</button>
-              <button class="btn-vfy non" onclick="doVerify(0)">❌ 確認非 SEP</button>
+              <button class="btn-vfy sep" onclick="doVerify(1)">✅ 確認為相關引證</button>
+              <button class="btn-vfy non" onclick="doVerify(0)">❌ 確認不相關</button>
             </div>
           </div>
         </div>
@@ -570,6 +584,29 @@ select option{background:var(--s2);}
               <div class="out-hd"><div class="out-title">AI 檢索式 Prompt</div><button class="btn-copy" onclick="copyEl('kwBody')">複製</button></div>
               <div class="out-body" id="kwBody"></div>
             </div>
+            <div class="fg" style="margin-top:.6rem;"><label>貼上 AI 回傳的檢索式，檢查格式</label><textarea id="kwCheckTxt" rows="5" placeholder="A標準式：IC=(…) AND (…)&#10;A放寬式：…&#10;B標準式：…&#10;B放寬式：…"></textarea></div>
+            <div class="btn-row"><button class="btn-local" onclick="runFormulaCheck()">✓ 檢查 A/B 格式</button></div>
+            <div class="info-box" id="kwCheckOut" style="display:none;white-space:pre-wrap;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: 申復判斷（候選準則，只提示、不影響相似度分數）══ -->
+    <div class="tab-pane" id="tab-rebuttal">
+      <div class="content">
+        <div class="card">
+          <div class="card-hd"><div class="step-num r">RB</div><div class="card-title">申復判斷：必核駁準則檢查</div><div class="card-sub">候選 v0.1 · 不影響相似度分數</div></div>
+          <div class="card-body">
+            <div class="fg"><label>申復理由（貼上申請人主張）</label><textarea id="rbTxt" rows="8" placeholder="申請人認為引證1未揭露…"></textarea></div>
+            <div class="fg"><label>修正後請求項（選填，用來檢查核准反例）</label><textarea id="rbClaim" rows="4" placeholder="1. 一種…"></textarea></div>
+            <div class="btn-row"><button class="btn-run" onclick="runRebuttal()">檢查申復理由</button></div>
+            <div class="info-box" id="rbGuard" style="display:none;white-space:pre-wrap;border-color:var(--a3);"></div>
+            <div id="rbOut"></div>
+            <div class="btn-row" id="rbSaveRow" style="display:none;">
+              <button class="btn-vfy non" onclick="saveRebuttal('reject')">記錄：申復不成立（核駁）</button>
+              <button class="btn-vfy sep" onclick="saveRebuttal('accept')">記錄：申復成立（核准）</button>
+            </div>
           </div>
         </div>
       </div>
@@ -588,6 +625,7 @@ select option{background:var(--s2);}
               <div class="fg xs"><label>請求項總數</label><input type="text" id="dTotal" placeholder="20" /></div>
               <div class="fg xs"><label>獨立項（逗號分隔）</label><input type="text" id="dIndep" placeholder="1, 11" /></div>
               <div class="fg xs"><label>通知函號</label><input type="text" id="dNoticeNum" placeholder="11221140370" /></div>
+              <div class="fg xs"><label>案號</label><input type="text" id="dCaseNo" placeholder="例：115100001" /></div>
             </div>
             <div class="card" style="border-color:var(--bdm);">
               <div class="card-hd" style="background:transparent;"><div class="card-title" style="font-size:11px;">引證設定</div></div>
@@ -646,8 +684,8 @@ select option{background:var(--s2);}
       </div>
       <div class="db-sr">
         <div class="db-st t"><span class="n" id="dbTot">0</span><span class="l">總筆數</span></div>
-        <div class="db-st s"><span class="n" id="dbSep">0</span><span class="l">SEP</span></div>
-        <div class="db-st x"><span class="n" id="dbNon">0</span><span class="l">非SEP</span></div>
+        <div class="db-st s"><span class="n" id="dbSep">0</span><span class="l">相關</span></div>
+        <div class="db-st x"><span class="n" id="dbNon">0</span><span class="l">不相關</span></div>
         <div class="db-st p"><span class="n" id="dbPnd">0</span><span class="l">待驗</span></div>
       </div>
       <div class="db-tw"><table class="db-tbl">
@@ -677,6 +715,9 @@ select option{background:var(--s2);}
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="prompt-screening-policy.js"></script>
+<script src="case-identity.js"></script>
+<script src="rebuttal-criteria.js"></script>
+<script src="search-formula-check.js"></script>
 <script>
 // ═══════════════════════════════════════
 // 8D CORE (保留原有邏輯，完整呈現)
@@ -798,10 +839,25 @@ const SEMANTIC_ENDPOINT_KEY='pat_sim_v39_embedding_endpoint';
 const _embeddingCache=new Map();
 let _semanticLastSource='fallback';
 
+const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg';
+function semanticCfg(){try{return JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null')||{};}catch{return {};}}
 function semanticEndpoint(){
+  const c=semanticCfg();
+  if(c.provider==='gemini'&&c.key)return 'gemini:'+(c.model||'gemini-embedding-001');
+  if(c.provider==='custom'&&c.url)return c.url;
   return (document.getElementById('semanticEndpoint')?.value||localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'').trim();
 }
+function semanticRequest(ep,texts){
+  if(ep.startsWith('gemini:')){
+    const model=ep.slice(7),c=semanticCfg();
+    return {url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
+      init:{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
+        body:JSON.stringify({requests:texts.map(t=>({model:`models/${model}`,content:{parts:[{text:t}]}}))})}};
+  }
+  return {url:ep,init:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts})}};
+}
 function saveSemanticEndpoint(){
+  if(!document.getElementById('semanticEndpoint'))return;
   const v=document.getElementById('semanticEndpoint')?.value?.trim()||'';
   if(v)localStorage.setItem(SEMANTIC_ENDPOINT_KEY,v); else localStorage.removeItem(SEMANTIC_ENDPOINT_KEY);
 }
@@ -812,6 +868,7 @@ function cosineVector(a,b){
   return na&&nb?clamp(dot/(Math.sqrt(na)*Math.sqrt(nb)),-1,1):0;
 }
 function parseEmbeddingResponse(j){
+  if(Array.isArray(j?.embeddings)&&j.embeddings.every(x=>Array.isArray(x?.values)))return j.embeddings.map(x=>x.values);
   if(Array.isArray(j?.embeddings))return j.embeddings;
   if(Array.isArray(j?.vectors))return j.vectors;
   if(Array.isArray(j?.data)&&j.data.every(x=>Array.isArray(x?.embedding)))return j.data.map(x=>x.embedding);
@@ -824,22 +881,23 @@ async function fetchEmbeddings(texts){
   saveSemanticEndpoint();
   const out=new Array(texts.length),missing=[],missingIdx=[];
   texts.forEach((t,i)=>{
-    const k=normTxt(t);
+    const k=String(t).normalize('NFKC').replace(/\s+/g,' ').trim();
     if(_embeddingCache.has(k))out[i]=_embeddingCache.get(k);
     else{missing.push(String(t));missingIdx.push(i);}
   });
   if(missing.length){
-    const res=await fetch(ep,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({texts:missing})
-    });
-    if(!res.ok)throw new Error(`HTTP ${res.status}`);
-    const data=parseEmbeddingResponse(await res.json());
-    if(!data||data.length!==missing.length)throw new Error('embedding response shape / length mismatch');
+    const data=[];
+    for(let b=0;b<missing.length;b+=100){
+      const chunk=missing.slice(b,b+100),rq=semanticRequest(ep,chunk);
+      const res=await fetch(rq.url,rq.init);
+      if(!res.ok)throw new Error(`HTTP ${res.status}`);
+      const part=parseEmbeddingResponse(await res.json());
+      if(!part||part.length!==chunk.length)throw new Error('embedding response shape / length mismatch');
+      data.push(...part);
+    }
     data.forEach((v,j)=>{
       if(!Array.isArray(v)||!v.length)throw new Error('invalid embedding vector');
-      const idx=missingIdx[j],k=normTxt(texts[idx]);
+      const idx=missingIdx[j],k=String(texts[idx]).normalize('NFKC').replace(/\s+/g,' ').trim();
       _embeddingCache.set(k,v);out[idx]=v;
     });
   }
@@ -849,8 +907,8 @@ async function testSemanticEndpoint(){
   const st=document.getElementById('semanticStatus');
   try{
     const ep=semanticEndpoint();
-    if(!ep){st.textContent='請先填入 endpoint';st.style.color='var(--a4)';return;}
-    const vs=await fetchEmbeddings(['regrown epitaxial layer','epitaxial regrowth']);
+    if(!ep){st.textContent='請先選擇來源並儲存';st.style.color='var(--a4)';return;}
+    const vs=await fetchEmbeddings(['再生長磊晶層','epitaxial regrowth layer']);
     const sim=cosineVector(vs[0],vs[1]);
     st.textContent=`✓ API 正常｜vector dim ${vs[0].length}｜test cosine ${sim.toFixed(3)}`;
     st.style.color='var(--a2)';
@@ -1247,7 +1305,7 @@ function computeRawRelevance(features){
       RAW_MODEL_V39.semantic    * f.semantic;
   return +clamp(raw,0,100).toFixed(1);
 }
-function dbLoad(){try{const r=localStorage.getItem(DB_KEY);return r?JSON.parse(r):{cases:[]};}catch{return{cases:[]};}}
+function dbLoad(){try{const r=localStorage.getItem(DB_KEY);const d=r?JSON.parse(r):{cases:[]};if(!Array.isArray(d.cases))d.cases=[];if(!Array.isArray(d.rebuttals))d.rebuttals=[];return d;}catch{return{cases:[],rebuttals:[]};}}
 function dbSave(db){localStorage.setItem(DB_KEY,JSON.stringify(db));}
 function calibLoad(){try{return JSON.parse(localStorage.getItem(CALIB_KEY)||'null');}catch{return null;}}
 function pava(points){
@@ -1379,11 +1437,13 @@ function recordAudit(pid,claim,citation,r,mode='single'){
 async function runCompare(){
   const claim=document.getElementById('claimTxt').value.trim(),cit=document.getElementById('citTxt').value.trim();
   if(!claim||!cit){toast('請填入請求項與引證內容',true);return;}
-  const pid='單篇比對',cl='獨立項';
+  const pid=CaseIdentity.pairId(claim,cit),cl='獨立項';
   const btn=document.getElementById('runBtn');btn.disabled=true;showLoad(true);step('拆解 Claim elements...',25);await sleep(40);
-  step('Semantic evidence retrieval + rerank...',55);await sleep(40);const r=await evaluatePair(claim,cit);
-  step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);showLoad(false);btn.disabled=false;_lastR=r;
-  renderScoreV35(r,pid,cl);autoSave(pid,r);recordAudit(pid,claim,cit,r,'single');
+  step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
+  step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
+  renderScoreV35(r,pid,cl);renderSXU(r);
+  document.getElementById('tierLine').textContent+=` · 計算 ${_ms} ms · 語意比對：${r.semantic_source&&r.semantic_source!=='fallback'?'模型':'規則（未呼叫模型）'}`;
+  autoSave(pid,r);recordAudit(pid,claim,cit,r,'single');
   _hist.unshift({pid,score:r.final_score,tier:r.tier});if(_hist.length>20)_hist.pop();renderHist();
 }
 function renderScoreV35(r,pid,cl){
@@ -1421,7 +1481,7 @@ Scoring version = ${SCORING_VERSION}`;
     return `<div class="elem-row-v35"><div class="elem-top-v35"><div class="elem-idx">${e.index}</div><div class="elem-text" title="${esc(e.text)}">${esc(e.text)}</div><div class="elem-bar-bg"><div class="elem-bar-fill" style="width:${pct}%;background:${c}"></div></div><div class="elem-pct" style="color:${c}">${pct}%</div></div><div class="ev-sent" title="${esc((e.evidence||'')+(more?'\n\n'+more:''))}">${esc(e.evidence)}</div></div>`;
   }).join('');
   document.getElementById('dimRows').innerHTML=ATTRS.map((a,i)=>{const p=Math.round(r.sims[i]*100),c=p>=60?'#34d399':p>=35?'#f5a623':'#f87171';return `<div class="dim-row"><div class="dim-name">${a.name}</div><div class="dim-w">${Math.round(a.weight*100)}%</div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr">${(r.sims[i]*a.weight*100).toFixed(1)}</div></div>`;}).join('');
-  document.getElementById('vfyRow').classList.add('vis');const vb=document.getElementById('vfyBadge');vb.className='vfy-badge';vb.textContent='';const ex=(dbLoad().cases||[]).find(c=>c.id===pid);if(ex&&(ex.label===0||ex.label===1)){vb.className='vfy-badge '+(ex.label===1?'sep':'non');vb.textContent=ex.label===1?'✅ SEP':'❌ 非 SEP';}
+  document.getElementById('vfyRow').classList.add('vis');const vb=document.getElementById('vfyBadge');vb.className='vfy-badge';vb.textContent='';const ex=(dbLoad().cases||[]).find(c=>c.id===pid);if(ex&&(ex.label===0||ex.label===1)){vb.className='vfy-badge '+(ex.label===1?'sep':'non');vb.textContent=ex.label===1?'✅ 相關':'❌ 不相關';}
   document.getElementById('dbPanel').classList.add('vis');document.getElementById('auditPanel').classList.add('vis');
 }
 function esc(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
@@ -2011,7 +2071,10 @@ function genDraft(){
   const prompt=buildExamOpinionPromptInput();
   const card=document.getElementById('draftCard');
   card.classList.add('vis');
-  document.getElementById('draftBody').textContent=prompt;
+  const warn=subjectNameWarnings(document.getElementById('claimTxt')?.value||'');
+  const caseNo=(document.getElementById('dCaseNo')?.value||'').trim()||'案號';
+  const sc=_lastR&&Number.isFinite(_lastR.final_score)?Math.round(_lastR.final_score):'XX';
+  document.getElementById('draftBody').textContent=`建議檔名：${caseNo}_審查意見書_相似度${sc}分.docx\n`+(warn.length?`⚠ 標的名稱：${warn.join('；')}\n`:'')+'\n'+prompt;
   card.scrollIntoView({behavior:'smooth',block:'start'});
   toast('已產生 AI 審查意見 prompt，請複製至你的 API / Colab。');
 }
@@ -2021,27 +2084,109 @@ function genDraft(){
 // ═══════════════════════════════════════
 function autoSave(pid,r){
   const db=dbLoad(),claim=document.getElementById('claimTxt').value.trim(),cit=document.getElementById('citTxt').value.trim();
-  const entry={id:pid,claim,citation:cit,label:null,reviewer_label:null,raw_score:r.raw_score,calibrated_score:r.final_score,legacy_score:r.legacy_score,prompt_policy:r.prompt_policy||null,elem_min:r.element_min,element_avg:r.element_avg,structure_score:r.structure_score,coverage:r.coverage,semantic:r.semantic_consistency,feature_vector:r.feature_vector,sims:r.sims,scoring_version:SCORING_VERSION,rule_scoring_version:RULE_SCORING_VERSION,v4_shadow:r.v4_shadow||null,detected_at:new Date().toISOString()};
-  const i=db.cases.findIndex(c=>c.id===pid);if(i>=0){const old=db.cases[i];db.cases[i]={...entry,label:old.label,verified_at:old.verified_at};}else db.cases.push(entry);dbSave(db);renderDB();renderCalibInfo();
+  const entry={id:pid,pair_hash:CaseIdentity.pairHash(claim,cit),claim,citation:cit,label:null,reviewer_label:null,raw_score:r.raw_score,calibrated_score:r.final_score,legacy_score:r.legacy_score,prompt_policy:r.prompt_policy||null,elem_min:r.element_min,element_avg:r.element_avg,structure_score:r.structure_score,coverage:r.coverage,semantic:r.semantic_consistency,feature_vector:r.feature_vector,sims:r.sims,scoring_version:SCORING_VERSION,rule_scoring_version:RULE_SCORING_VERSION,v4_shadow:r.v4_shadow||null,detected_at:new Date().toISOString()};
+  const i=db.cases.findIndex(c=>c.id===pid);if(i>=0){const old=db.cases[i],same=old.pair_hash===entry.pair_hash;db.cases[i]={...entry,label:same?old.label:null,reviewer_label:same?old.reviewer_label:null,verified_at:same?old.verified_at:undefined};}else db.cases.push(entry);dbSave(db);renderDB();renderCalibInfo();
 }
 function doVerify(label){
-  if(!_lastR){toast('請先執行比對',true);return;}const pid='單篇比對',db=dbLoad();let i=db.cases.findIndex(c=>c.id===pid);
-  const base={id:pid,claim:document.getElementById('claimTxt').value.trim(),citation:document.getElementById('citTxt').value.trim(),raw_score:_lastR.raw_score,calibrated_score:_lastR.final_score,legacy_score:_lastR.legacy_score,prompt_policy:_lastR.prompt_policy||null,elem_min:_lastR.element_min,element_avg:_lastR.element_avg,structure_score:_lastR.structure_score,coverage:_lastR.coverage,semantic:_lastR.semantic_consistency,feature_vector:_lastR.feature_vector,sims:_lastR.sims,scoring_version:SCORING_VERSION,rule_scoring_version:RULE_SCORING_VERSION,v4_shadow:_lastR.v4_shadow||null};
+  if(!_lastR){toast('請先執行比對',true);return;}const pid=CaseIdentity.pairId(document.getElementById('claimTxt').value.trim(),document.getElementById('citTxt').value.trim());if(pid!==_lastPairId){toast('請求項或引證已改變，請重新比對後再標記',true);return;}const db=dbLoad();let i=db.cases.findIndex(c=>c.id===pid);
+  const base={id:pid,pair_hash:CaseIdentity.pairHash(document.getElementById('claimTxt').value.trim(),document.getElementById('citTxt').value.trim()),claim:document.getElementById('claimTxt').value.trim(),citation:document.getElementById('citTxt').value.trim(),raw_score:_lastR.raw_score,calibrated_score:_lastR.final_score,legacy_score:_lastR.legacy_score,prompt_policy:_lastR.prompt_policy||null,elem_min:_lastR.element_min,element_avg:_lastR.element_avg,structure_score:_lastR.structure_score,coverage:_lastR.coverage,semantic:_lastR.semantic_consistency,feature_vector:_lastR.feature_vector,sims:_lastR.sims,scoring_version:SCORING_VERSION,rule_scoring_version:RULE_SCORING_VERSION,v4_shadow:_lastR.v4_shadow||null};
   const entry={...(i>=0?db.cases[i]:base),...base,label,reviewer_label:label===1?'highly_relevant':'low_relevance',verified_at:new Date().toISOString()};if(i>=0)db.cases[i]=entry;else db.cases.push(entry);dbSave(db);refitCalib(false);renderDB();renderCalibInfo();
-  const vb=document.getElementById('vfyBadge');vb.className='vfy-badge '+(label===1?'sep':'non');vb.textContent=label===1?'✅ SEP':'❌ 非 SEP';toast(`已記錄：${pid} → ${label===1?'SEP':'非 SEP'}`);
+  const vb=document.getElementById('vfyBadge');vb.className='vfy-badge '+(label===1?'sep':'non');vb.textContent=label===1?'✅ 相關':'❌ 不相關';toast(`已記錄：${label===1?'相關引證':'不相關'}`);
 }
 function renderDB(){
   const cs=dbLoad().cases||[];document.getElementById('dbTot').textContent=cs.length;document.getElementById('dbSep').textContent=cs.filter(c=>c.label===1).length;document.getElementById('dbNon').textContent=cs.filter(c=>c.label===0).length;document.getElementById('dbPnd').textContent=cs.filter(c=>c.label!==0&&c.label!==1).length;
   const tb=document.getElementById('dbBody');if(!cs.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--dm);padding:12px;font-family:var(--mono);font-size:9px;">尚無紀錄</td></tr>';return;}
-  tb.innerHTML=[...cs].reverse().map((r,i)=>{const lbl=r.label===1?'<span style="color:var(--a2);font-weight:700">SEP</span>':r.label===0?'<span style="color:var(--a4);font-weight:700">非SEP</span>':'<span style="color:var(--dm)">待驗</span>',dt=(r.verified_at||r.detected_at||'').slice(0,10);return `<tr><td style="color:var(--a1)">${esc(r.id)}</td><td>${r.raw_score??'—'}</td><td>${r.calibrated_score??'—'}</td><td>${r.elem_min!=null?r.elem_min+'%':'—'}</td><td>${lbl}</td><td style="color:var(--dm)">${dt}</td><td><button onclick="delCase(${cs.length-1-i})" style="background:none;border:none;color:var(--dm);cursor:pointer">✕</button></td></tr>`;}).join('');
+  tb.innerHTML=[...cs].reverse().map((r,i)=>{const lbl=r.label===1?'<span style="color:var(--a2);font-weight:700">相關</span>':r.label===0?'<span style="color:var(--a4);font-weight:700">不相關</span>':'<span style="color:var(--dm)">待驗</span>',dt=(r.verified_at||r.detected_at||'').slice(0,10);return `<tr><td style="color:var(--a1)">${esc(r.id)}${r.pair_hash?'':' <span style="color:var(--a3)" title="舊版身分，可能混到其他請求項的標籤">舊</span>'}</td><td>${r.raw_score??'—'}</td><td>${r.calibrated_score??'—'}</td><td>${r.elem_min!=null?r.elem_min+'%':'—'}</td><td>${lbl}</td><td style="color:var(--dm)">${dt}</td><td><button onclick="delCase(${cs.length-1-i})" style="background:none;border:none;color:var(--dm);cursor:pointer">✕</button></td></tr>`;}).join('');
 }
 function delCase(i){const db=dbLoad();db.cases.splice(i,1);dbSave(db);refitCalib(false);renderDB();renderCalibInfo();}
 function exportDB(){const db=dbLoad(),b=new Blob([JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,...db},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pat_sim_v38_'+new Date().toISOString().slice(0,10)+'.json';a.click();toast(`已匯出 ${db.cases.length} 筆`);}
-function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}dbSave(db);refitCalib(false);renderDB();renderCalibInfo();toast(`新增${a}，更新${u}`);}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
+function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}if(Array.isArray(d.rebuttals))for(const rb of d.rebuttals){if(!db.rebuttals.some(x=>x.id===rb.id))db.rebuttals.push(rb);}dbSave(db);refitCalib(false);renderDB();renderCalibInfo();toast(`新增${a}，更新${u}`);}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
 function clearDB(){if(!confirm('確定清除所有驗證紀錄與校準模型？'))return;localStorage.removeItem(DB_KEY);localStorage.removeItem(CALIB_KEY);renderDB();renderCalibInfo();toast('已清除驗證庫');}
 function renderAudit(){const rows=auditLoad(),tb=document.getElementById('auditBody');if(!tb)return;if(!rows.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--dm);padding:12px;font-family:var(--mono);font-size:9px;">尚無稽核紀錄</td></tr>';return;}tb.innerHTML=[...rows].reverse().slice(0,120).map(r=>`<tr><td>${r.timestamp.slice(0,19).replace('T',' ')}</td><td style="color:var(--a1)">${esc(r.id)}</td><td>${esc(r.scoring_version)}</td><td>${r.raw_score}</td><td>${r.final_score}</td><td>${r.element_min}%</td><td>${r.mode}</td></tr>`).join('');}
 function exportAudit(){const a=auditLoad(),b=new Blob([JSON.stringify(a,null,2)],{type:'application/json'}),x=document.createElement('a');x.href=URL.createObjectURL(b);x.download='pat_sim_v36_audit_'+new Date().toISOString().slice(0,10)+'.json';x.click();}
 function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localStorage.removeItem(AUDIT_KEY);renderAudit();toast('Audit Trail 已清除');}
+
+// ═══════════════════════════════════════
+// 申復判斷 · 檢索式格式檢查 · 標的名稱（皆不影響相似度分數）
+// ═══════════════════════════════════════
+let _lastPairId=null,_lastRb=null;
+function renderSemanticCfg(){
+  const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
+  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
+  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線設定：Gemini':'● 已連線設定：自訂端點'):'○ 純規則';
+}
+function saveSemanticCfg(){
+  const $=id=>document.getElementById(id),old=semanticCfg(),k=$('semCfgKey').value.trim();
+  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||'gemini-embedding-001',url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
+  localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));_embeddingCache.clear();renderSemanticCfg();toast('已儲存語意模型設定');
+}
+function clearSemanticCfg(){localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
+const SXU_S_MIN=80; // 顯示門檻：固定、不可調，不影響任何分數
+function sxuOf(v4){
+  if(!v4||!Array.isArray(v4.elements))return null;
+  const els=v4.elements.filter(e=>!/^\s*\d+\s*[.、．]?\s*$/.test(e.text||''));
+  const rows=els.map(e=>{
+    const s=e.direct_score>=SXU_S_MIN;
+    return {index:e.index,text:e.text,status:s?'S':'U',note:s?'直接揭露':(e.inference>e.direct_score?'僅能推論（進步性）':'證據不足'),direct:e.direct_score};
+  });
+  for(const c of (v4.conflicts||[]))rows.push({index:'—',text:`規則 ${c.id}`,status:'X',note:'偵測到衝突',direct:null});
+  const n=els.length,sN=rows.filter(r=>r.status==='S').length,xN=rows.filter(r=>r.status==='X').length,uN=rows.filter(r=>r.status==='U').length;
+  return {rows,n,sN,xN,uN,coverage:n?Math.round(100*sN/n):0};
+}
+function renderSXU(r){
+  const box=document.getElementById('sxuRows'),sum=document.getElementById('sxuSummary'),warn=document.getElementById('sxuWarn');
+  if(!box)return;box.textContent='';warn.classList.remove('vis');warn.textContent='';
+  const d=sxuOf(r.v4_shadow);
+  if(!d){sum.textContent='本次沒有規則驗證結果';return;}
+  sum.textContent=`S ${d.sN}／U ${d.uN}／X ${d.xN} · 直接揭露覆蓋 ${d.coverage}%`;
+  if(d.xN||(r.final_score>=70&&d.coverage<70)){warn.textContent=`⚠ 排序分數 ${r.final_score}，但直接揭露覆蓋只有 ${d.coverage}%${d.xN?`，且有 ${d.xN} 項衝突`:''}：高分不代表引證已揭露全部技術條件。`;warn.classList.add('vis');}
+  const color={S:'var(--a2)',U:'var(--a3)',X:'var(--a4)'};
+  for(const x of d.rows){
+    const row=document.createElement('div');row.className='elem-row-v35';
+    const top=document.createElement('div');top.className='elem-top-v35';
+    const st=document.createElement('div');st.className='elem-idx';st.textContent=x.status;st.style.color=color[x.status];st.style.fontWeight='700';
+    const tx=document.createElement('div');tx.className='elem-text';tx.textContent=`${x.index}. ${x.text}`;tx.title=x.text;
+    const nt=document.createElement('div');nt.className='elem-pct';nt.style.width='auto';nt.style.color=color[x.status];nt.textContent=x.note+(x.direct!=null?` · ${x.direct}`:'');
+    top.append(st,tx,nt);row.appendChild(top);box.appendChild(row);
+  }
+}
+function subjectNameWarnings(text){
+  const out=[];const re=/(?:^|\n)\s*(\d+)\s*[.、．]\s*一種(方法|裝置|系統)\s*[，,：:]/g;let m;
+  while((m=re.exec(String(text||'')))) out.push(`請求項${m[1]}「一種${m[2]}」過於籠統，屬未敘明標的名稱（專利法第26條第4項暨施行細則第18條第2項）`);
+  return out;
+}
+function runRebuttal(){
+  const txt=document.getElementById('rbTxt').value.trim(),claim=document.getElementById('rbClaim').value.trim();
+  if(!txt){toast('請貼上申復理由',true);return;}
+  const r=RebuttalCriteria.assess(txt,claim);_lastRb={txt,claim,r};
+  const g=document.getElementById('rbGuard');
+  if(r.guards.length){g.style.display='block';g.textContent='先排除核准可能（核准反例）：\n'+r.guards.map(x=>`${x.id} ${x.message}（命中：${x.hits.join('、')}）`).join('\n');}else{g.style.display='none';g.textContent='';}
+  const out=document.getElementById('rbOut');out.textContent='';
+  if(!r.matches.length){const d=document.createElement('div');d.className='info-box';d.textContent='沒有命中任何必核駁準則；請逐項人工判斷。';out.appendChild(d);}
+  for(const m of r.matches){
+    const card=document.createElement('div');card.className='out-card vis';
+    const hd=document.createElement('div');hd.className='out-hd';
+    const t=document.createElement('div');t.className='out-title';t.textContent=`${m.id}　${m.criterion}（過去 ${m.caseCount} 件）`;
+    const b=document.createElement('button');b.className='btn-copy';b.textContent='複製段落';b.addEventListener('click',()=>navigator.clipboard.writeText(m.snippet).then(()=>toast('已複製')));
+    hd.append(t,b);
+    const body=document.createElement('div');body.className='out-body';body.textContent=`命中：${m.hits.join('、')}\n\n${m.snippet}`;
+    card.append(hd,body);out.appendChild(card);
+  }
+  document.getElementById('rbSaveRow').style.display='flex';
+}
+function saveRebuttal(decision){
+  if(!_lastRb){toast('請先檢查申復理由',true);return;}
+  const db=dbLoad(),id='申復#'+CaseIdentity.pairHash(_lastRb.txt,_lastRb.claim).slice(0,10);
+  const rec={id,decision,criteria:_lastRb.r.matches.map(m=>m.id),guards:_lastRb.r.guards.map(g=>g.id),criteria_version:RebuttalCriteria.version,rebuttal_text:_lastRb.txt,claim:_lastRb.claim,recorded_at:new Date().toISOString()};
+  const i=db.rebuttals.findIndex(x=>x.id===id);if(i>=0)db.rebuttals[i]=rec;else db.rebuttals.push(rec);dbSave(db);
+  toast(`已記錄申復判斷：${decision==='reject'?'核駁':'核准'}（${rec.criteria.join('、')||'無命中準則'}）`);
+}
+function runFormulaCheck(){
+  const r=SearchFormulaCheck.validate(document.getElementById('kwCheckTxt').value);
+  const el=document.getElementById('kwCheckOut');el.style.display='block';
+  el.textContent=r.ok?'✓ 四條檢索式皆符合格式規則':'需要修正：\n'+r.issues.map(x=>'・'+x).join('\n');
+}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 // ═══════════════════════════════════════
 // UI UTILS
@@ -2067,11 +2212,11 @@ function toast(msg,err=false){
 const _ss=document.createElement('style');_ss.textContent='@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}';document.head.appendChild(_ss);
 
 function init(){
-  document.getElementById('wList').innerHTML=ATTRS.map(a=>`
+  const wl=document.getElementById('wList');if(wl)wl.innerHTML=ATTRS.map(a=>`
     <div class="w-row"><div class="w-head"><div class="w-name">${a.name}</div><div class="w-pct">${Math.round(a.weight*100)}%</div></div>
     <div class="w-bg"><div class="w-fill" style="width:${a.weight*100}%;background:${a.color}"></div></div></div>`).join('');
   addClaimRow('1','','[說明書段落0001]','indep');
-  renderDB();renderAudit();renderCalibInfo();
+  renderDB();renderAudit();renderCalibInfo();renderSemanticCfg();
 }
 init();
 
