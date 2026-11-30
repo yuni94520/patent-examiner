@@ -21,3 +21,13 @@
 
 - `vocab.js`：新增跨語言通用詞庫約 300 詞、流程用語、括號英文直取；啟用通訊與區塊鏈詞庫；改為最長詞優先。
 - `index.html`：語意模型連線設定（Google Gemini Embedding 或自訂端點）；只有語意比對會呼叫模型，金鑰只存在使用者瀏覽器並放在請求標頭；嵌入快取改用原文為鍵，避免不同中文句子撞在一起。
+
+## 開源語意模型（2026-11-30 追加）
+
+| 來源 | 預設模型 | 資料是否離開本機 | 備註 |
+|---|---|---|---|
+| 瀏覽器內執行（Transformers.js） | `Xenova/multilingual-e5-small` | 否 | 不需安裝；第一次使用下載模型。可改 `Xenova/multilingual-e5-base` 或 `Xenova/bge-m3`（較大、中文較強） |
+| 本機 Ollama | `bge-m3` | 否 | 需 `ollama pull bge-m3`，並設定 `OLLAMA_ORIGINS` 允許本網站；也可用 `qwen3-embedding` |
+| Google Gemini | `gemini-embedding-001` | 是（送到 Google） | 需 API 金鑰 |
+
+驗證：Ollama 路徑已用本機假端點跑通；瀏覽器內模型因本測試環境無法連到 CDN 與 Hugging Face，尚未實機驗證。打分公式未改，理論上限仍為 70.7 分（見上方結論）。
