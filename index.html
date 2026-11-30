@@ -443,8 +443,8 @@ select option{background:var(--s2);}
         <details class="card" id="lexBox" style="padding:.6rem 1rem;">
           <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">概念詞庫（中英雙語，純規則）<span id="lexState" style="margin-left:8px;"></span></summary>
           <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
-            <div class="info-box">載入雙語詞彙庫（JSON 或 CSV；欄位：中文詞彙、中文同義詞、英文詞彙、英文同義詞、主分類）。同一概念的中英文詞形會換成同一個概念代號，詞彙、概念與 8D 比對都能跨語言對上。詞庫只存在這台電腦的瀏覽器。</div>
-            <div class="btn-row"><input type="file" id="lexFile" accept=".json,.csv"/><button class="btn-local" onclick="loadLexiconFile()">載入</button><button class="btn-ghost" onclick="clearLexicon()">移除</button></div>
+            <div class="info-box">載入雙語詞彙庫，可一次選多個檔（JSON 或 CSV；支援半導體科詞庫欄位，以及國家教育研究院學術名詞的「英文名稱、中文名稱、中國大陸譯名」）。同一概念的中英文詞形會換成同一個概念代號，詞彙、概念與 8D 比對都能跨語言對上。詞庫只存在這台電腦的瀏覽器。</div>
+            <div class="btn-row"><input type="file" id="lexFile" accept=".json,.csv" multiple/><button class="btn-local" onclick="loadLexiconFile()">載入</button><button class="btn-ghost" onclick="clearLexicon()">移除</button></div>
           </div>
         </details>
 
@@ -2154,12 +2154,12 @@ async function lexPut(v){const d=await lexDb();return new Promise((ok,no)=>{cons
 async function lexGet(){const d=await lexDb();return new Promise((ok,no)=>{const r=d.transaction(LEX_STORE).objectStore(LEX_STORE).get('raw');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>no(r.error);});}
 function renderLexState(){const el=document.getElementById('lexState');if(!el)return;const i=ConceptLexicon.info();el.textContent=ConceptLexicon.ready()?`● 已載入 ${i.concepts.toLocaleString()} 個概念、${i.forms.toLocaleString()} 個詞形`:'○ 未載入';}
 async function loadLexiconFile(){
-  const f=document.getElementById('lexFile').files[0];if(!f){toast('請先選擇詞庫檔',true);return;}
-  try{const raw=await f.text();const e=ConceptLexicon.parse(raw);if(!e.length)throw new Error('沒有可用的詞條，請確認欄位名稱');ConceptLexicon.build(e);await lexPut(raw);renderLexState();toast(`已載入概念詞庫：${e.length} 個概念`);}
+  const fs=[...document.getElementById('lexFile').files];if(!fs.length){toast('請先選擇詞庫檔（可多選）',true);return;}
+  try{const raws=await Promise.all(fs.map(f=>f.text()));const e=raws.flatMap(r=>ConceptLexicon.parse(r));if(!e.length)throw new Error('沒有可用的詞條，請確認欄位名稱');ConceptLexicon.build(e);await lexPut(raws);renderLexState();toast(`已載入 ${fs.length} 個詞庫檔：${e.length} 個概念`);}
   catch(err){toast('詞庫載入失敗：'+err.message,true);}
 }
 async function clearLexicon(){ConceptLexicon.clear();try{await lexPut(null);}catch{}renderLexState();toast('已移除概念詞庫');}
-(async()=>{try{if(typeof indexedDB==='undefined')return;const raw=await lexGet();if(raw){ConceptLexicon.build(ConceptLexicon.parse(raw));}}catch{}renderLexState();})();
+(async()=>{try{if(typeof indexedDB==='undefined')return;const raw=await lexGet();if(raw){const raws=Array.isArray(raw)?raw:[raw];ConceptLexicon.build(raws.flatMap(r=>ConceptLexicon.parse(r)));}}catch{}renderLexState();})();
 async function runBench(){
   const f=document.getElementById('benchFile').files[0],st=document.getElementById('benchStatus');
   if(!f){toast('請先選擇測試集 JSON',true);return;}

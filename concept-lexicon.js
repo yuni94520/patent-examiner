@@ -8,9 +8,9 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const KEYS={
-    zh:['中文詞彙','中文主詞','中文','zh','chinese','term_zh'],
-    zhSyn:['中文同義詞','中文同义词','zh_synonyms','chinese_synonyms','synonyms_zh'],
-    en:['英文詞彙','英文主詞','英文','en','english','term_en'],
+    zh:['中文詞彙','中文主詞','中文名稱','中文','zh','chinese','term_zh'],
+    zhSyn:['中文同義詞','中文同义词','中國大陸譯名','大陸譯名','zh_synonyms','chinese_synonyms','synonyms_zh'],
+    en:['英文詞彙','英文主詞','英文名稱','英文','en','english','term_en'],
     enSyn:['英文同義詞','en_synonyms','english_synonyms','synonyms_en'],
     cat:['主分類','分類','category'],
   };
@@ -37,12 +37,15 @@
     let arr;
     if(t.startsWith('[')||t.startsWith('{')){const j=JSON.parse(t);arr=Array.isArray(j)?j:(j.entries||j.terms||j.data||j.vocabulary||[]);}
     else arr=parseCSV(t);
-    const out=[];
+    // 同一英文名稱的多列（例如國家教育研究院學術名詞一詞多譯）合併成同一概念
+    const out=[],byEn=new Map();
     for(const o of arr){
       const zh=pick(o,KEYS.zh),en=pick(o,KEYS.en);
       const forms=[zh,...splitList(pick(o,KEYS.zhSyn)),en,...splitList(pick(o,KEYS.enSyn))].map(x=>x.trim()).filter(x=>x.length>=2);
       if(!forms.length||!(zh||en))continue;
-      out.push({zh,en,cat:pick(o,KEYS.cat),forms:[...new Set(forms)]});
+      const key=en?norm(en):null;
+      if(key&&byEn.has(key)){const e=byEn.get(key);e.forms=[...new Set([...e.forms,...forms])];if(!e.zh)e.zh=zh;continue;}
+      const e={zh,en,cat:pick(o,KEYS.cat),forms:[...new Set(forms)]};out.push(e);if(key)byEn.set(key,e);
     }
     return out;
   }
