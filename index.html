@@ -708,6 +708,13 @@ select option{background:var(--s2);}
       </table></div>
     </div>
     <input type="file" id="impInput" accept=".json" style="display:none" onchange="importDB(event)"/>
+    <details class="card" style="margin:1rem 0;padding:.6rem 1rem;">
+      <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">固定測試集重跑（比較不同語意模型）</summary>
+      <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
+        <div class="info-box">選擇測試集 JSON（每筆含 case、claim_no、claim、cit、ai），會用目前的語意模型設定逐筆計算，完成後下載 CSV。資料只在本機處理。</div>
+        <div class="btn-row"><input type="file" id="benchFile" accept=".json"/><button class="btn-local" onclick="runBench()">開始重跑</button><span id="benchStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -2131,6 +2138,20 @@ function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localSto
 // 申復判斷 · 檢索式格式檢查 · 標的名稱（皆不影響相似度分數）
 // ═══════════════════════════════════════
 let _lastPairId=null,_lastRb=null;
+async function runBench(){
+  const f=document.getElementById('benchFile').files[0],st=document.getElementById('benchStatus');
+  if(!f){toast('請先選擇測試集 JSON',true);return;}
+  let P;try{P=JSON.parse(await f.text()).filter(p=>p&&p.claim&&p.cit);}catch{toast('JSON 格式錯誤',true);return;}
+  const rows=[['case','claim_no','ai_score','system_score','tier','semantic_source','v4_direct']];let n75=0;
+  for(let i=0;i<P.length;i++){
+    st.textContent=`計算中 ${i+1}/${P.length}`;
+    try{const r=await evaluatePair(P[i].claim,P[i].cit);if(r.final_score>=75)n75++;rows.push([P[i].case??'',P[i].claim_no??'',P[i].ai??'',r.final_score,r.tier,r.semantic_source,r.v4_shadow?.direct_final_score??'']);}
+    catch(e){rows.push([P[i].case??'',P[i].claim_no??'',P[i].ai??'','ERROR','',String(e.message||e),'']);}
+  }
+  const csv='\ufeff'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`重測_${semanticCfg().provider||'rule'}_${new Date().toISOString().slice(0,10)}.csv`;a.click();
+  st.textContent=`完成 ${P.length} 筆；≥75 分 ${n75} 筆；語意來源：${semanticEndpoint()?'模型':'純規則'}`;
+}
 function renderSemanticCfg(){
   const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
   $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
