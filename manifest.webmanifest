@@ -1,0 +1,11 @@
+{
+  "name": "專利審查官相似度系統",
+  "short_name": "審查相似度",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080a14",
+  "theme_color": "#080a14",
+  "lang": "zh-TW",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+}

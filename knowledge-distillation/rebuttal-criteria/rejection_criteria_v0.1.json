@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "0.1",
+  "status": "candidate_pending_teacher_approval",
+  "layer": "rebuttal_assessment",
+  "separateFromSimilarity": true,
+  "note": "申復階段的「必核駁」判斷準則。獨立於請求項對引證相似度打分（v3.10 compute8D 與 v4 shadow），不得增減相似度分數。",
+  "source": "審查官 113、115 年核駁審定理由書（22 件）與核准審定函（9 件反例）；案號不公開",
+  "criteria": [
+    {
+      "id": "RJ01",
+      "criterion": "數值範圍只是引證範圍中的任意區段，且無客觀佐證證明無法預期功效",
+      "basis": "審查基準：選擇範圍屬任意區段原則上不具進步性；說明書記載不等於佐證",
+      "caseCount": 4,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ02",
+      "criterion": "申復主張的差異或功效未記載於請求項（把說明書內容引入請求項，或請求項用語比主張寬）",
+      "basis": "審查基準2-3-17：以請求項文字為準",
+      "caseCount": 3,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ03",
+      "criterion": "用語或自定義名詞不同，但技術特徵實質對應",
+      "basis": "比對技術特徵實質，不比文字是否一致",
+      "caseCount": 7,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ04",
+      "criterion": "常規簡單變更：步驟順序、參數、資料分類、觀察對象、排列方式、資料庫設計等，且未產生無法預期之功效",
+      "basis": "附無法預期之功效定義段",
+      "caseCount": 7,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ05",
+      "criterion": "人為規則或心智活動（投票、專家審查）只是被電腦化",
+      "basis": "審查基準第二篇第二章1.3.4",
+      "caseCount": 1,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ06",
+      "criterion": "AI／ML 與 rule-based 互換，或只改變模型輸出目的（檢測→估算）",
+      "basis": "電腦軟體審查基準4.2.2.1.1.1",
+      "caseCount": 3,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ07",
+      "criterion": "申請人對引證狹隘化解讀，或只看實施例",
+      "basis": "引證以整體內容為準",
+      "caseCount": 2,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ08",
+      "criterion": "否認結合動機只因應用場景或產品名稱不同",
+      "basis": "審查基準2-3-19／2-3-21：以物、原理、機制、作用判斷領域關連",
+      "caseCount": 4,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ09",
+      "criterion": "特徵未界定取得方式，或用途界定未隱含特定結構，不足以構成區別",
+      "basis": "可並提第26條第2項",
+      "caseCount": 2,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ10",
+      "criterion": "附屬項只以「獨立項具進步性」概括主張",
+      "basis": "未逐項論述附加特徵",
+      "caseCount": 2,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ11",
+      "criterion": "引證比本案更下位、更具體",
+      "basis": "下位揭露可涵蓋上位",
+      "caseCount": 1,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ12",
+      "criterion": "以補充文獻證明通常知識，而非新增核駁引證",
+      "basis": "維持原核駁基礎",
+      "caseCount": 3,
+      "approvalStatus": "candidate_ai_distilled"
+    },
+    {
+      "id": "RJ13",
+      "criterion": "主張的功效與區別特徵沒有直接因果，或僅以後見之明反駁",
+      "basis": "",
+      "caseCount": 2,
+      "approvalStatus": "candidate_ai_distilled"
+    }
+  ],
+  "counterexampleGuards": [
+    "AP01",
+    "AP02",
+    "AP03"
+  ]
+}

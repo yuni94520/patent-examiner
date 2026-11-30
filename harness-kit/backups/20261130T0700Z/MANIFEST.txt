@@ -1,0 +1,4 @@
+date: 2026-11-30
+original: vocab.js, index.html
+source_sha: 602f8049f6a459368186e92857c1fbd875997d47
+reason: 審查官核可擴充詞庫（中英對照）並接上語意模型（Gemini embedding 或自訂端點）
