@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p _site/rules
-          cp index.html vocab.js rule-engine-v4.js prompt-screening-policy.js _site/
+          cp index.html vocab.js rule-engine-v4.js prompt-screening-policy.js case-identity.js rebuttal-criteria.js search-formula-check.js manifest.webmanifest sw.js icon.svg _site/
           cp rules/examiner-rules-v4.js _site/rules/
           touch _site/.nojekyll
 

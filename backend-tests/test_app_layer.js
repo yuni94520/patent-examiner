@@ -1,0 +1,79 @@
+// 應用層測試：申復準則、案件身分、檢索式格式檢查，並鎖定相似度打分程式碼未被改動。
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
+const root=path.join(__dirname,'..');
+const RC=require(path.join(root,'rebuttal-criteria.js'));
+const CI=require(path.join(root,'case-identity.js'));
+const SF=require(path.join(root,'search-formula-check.js'));
+let pass=0,fail=0;
+function ok(name,v){if(v)pass++;else{fail++;console.error('FAIL '+name);}}
+const ids=r=>r.matches.map(m=>m.id);
+
+// 1. 申復準則（只提示）
+let r=RC.assess('申請人主張交聯劑含量0.05～0.3質量份為特定選擇的較小範圍，具無法預期之功效');
+ok('RJ01 數值範圍',ids(r).includes('RJ01'));
+ok('不影響相似度分數',r.affectsSimilarityScore===false);
+ok('RJ08 結合動機',ids(RC.assess('引證1與引證2技術領域不同，缺乏結合動機')).includes('RJ08'));
+ok('RJ05 人為規則',ids(RC.assess('由複數專家察看後投票審查並制定最新版本')).includes('RJ05'));
+ok('RJ10 附屬項概括',ids(RC.assess('附屬項依附於獨立項，故亦應具備進步性')).includes('RJ10'));
+ok('RJ02 說明書引入',ids(RC.assess('依說明書段落0035記載，本案所欲解決之問題為顆粒產生')).includes('RJ02'));
+ok('無關文字不命中',RC.assess('今天天氣很好').matches.length===0);
+const g=RC.assess('本案從而提高讀取速度','當等待時間超過門檻時，判斷是否超過第二閾值');
+ok('AP01 核准反例：功效有因果',g.guards.some(x=>x.id==='AP01'));
+ok('AP02 核准反例：多條件流程',g.guards.some(x=>x.id==='AP02'));
+ok('準則共 13 條',RC.CRITERIA.length===13);
+ok('公開檔案不含案號',!/\b1[01]\d{7}\b/.test(fs.readFileSync(path.join(root,'rebuttal-criteria.js'),'utf8')));
+
+// 2. 案件身分
+ok('內容不同→id不同',CI.pairId('A請求項','B引證')!==CI.pairId('A請求項2','B引證'));
+ok('只差空白→id相同',CI.pairId('A  請求項\n','B引證')===CI.pairId('A 請求項','B引證'));
+
+// 3. autoSave 不再把舊標籤沿用到新文字
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+function extractFn(src,name){const i=src.indexOf('function '+name+'(');if(i<0)return null;let d=0,j=src.indexOf('{',i);for(let k=j;k<src.length;k++){if(src[k]==='{')d++;else if(src[k]==='}'){d--;if(!d)return src.slice(i,k+1);}}return null;}
+const store={cases:[],rebuttals:[]};const inputs={claimTxt:'',citTxt:''};
+const ctx={CaseIdentity:CI,SCORING_VERSION:'t',RULE_SCORING_VERSION:'t',renderDB(){},renderCalibInfo(){},dbLoad:()=>JSON.parse(JSON.stringify(store)),dbSave:d=>{store.cases=d.cases;},document:{getElementById:id=>({value:inputs[id]??''})}};
+vm.createContext(ctx);vm.runInContext(extractFn(html,'autoSave'),ctx);
+inputs.claimTxt='請求項甲';inputs.citTxt='引證乙';
+let pid=CI.pairId(inputs.claimTxt,inputs.citTxt);ctx.autoSave(pid,{raw_score:50,final_score:50});
+store.cases[0].label=1;
+ctx.autoSave(pid,{raw_score:50,final_score:50});
+ok('同內容重算保留標籤',store.cases[0].label===1);
+store.cases.push({id:'單篇比對',claim:'舊',citation:'舊',label:1});
+ctx.autoSave('單篇比對',{raw_score:10,final_score:10});
+ok('舊版同 id 換內容時清掉標籤',store.cases.find(c=>c.id==='單篇比對').label===null);
+
+// 4. 檢索式格式
+const good=['A標準式：IC=(H04L OR H04W) AND (預留[0,3]資源 OR reserved[0,2]resource) AND (排程 OR scheduling) AND (基地台 OR gNB)',
+'A放寬式：IC=(H04L OR H04W) AND (預留[0,3]資源 OR reserved[0,2]resource) AND (排程 OR scheduling)',
+'B標準式：IC=(H04L OR H04W) AND (控制器 OR controller) AND (佇列 OR queue) AND (終端 OR UE)',
+'B放寬式：IC=(H04L OR H04W) AND (控制器 OR controller) AND (佇列 OR queue) AND (UD=:20240101 OR GD=:20240101)'].join('\n');
+ok('合格檢索式通過',SF.validate(good).ok);
+ok('缺標籤會報錯',!SF.validate(good.split('\n').slice(0,3).join('\n')).ok);
+ok('同義詞超過5個會報錯',!SF.validate(good.replace('(排程 OR scheduling)','(a OR b OR c OR d OR e OR f)')).ok);
+
+// 5. 相似度打分程式碼鎖定：與改版前備份逐字相同
+const before=fs.readFileSync(path.join(root,'harness-kit','backups','20261130T0600Z','index.html'),'utf8');
+const sha=s=>crypto.createHash('sha256').update(s||'').digest('hex');
+for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','fetchEmbeddings','scorePair']){
+  const a=extractFn(before,fn),b=extractFn(html,fn);
+  if(a===null&&b===null)continue;
+  ok('打分函式未改動：'+fn,sha(a)===sha(b));
+}
+const gold=s=>{const i=s.indexOf('let GOLDEN=[');return s.slice(i,s.indexOf('];',i));};
+ok('GOLDEN 未改動',sha(gold(before))===sha(gold(html)));
+ok('ATTRS 權重未改動',sha(before.slice(before.indexOf('const ATTRS=['),before.indexOf('];',before.indexOf('const ATTRS=['))))===sha(html.slice(html.indexOf('const ATTRS=['),html.indexOf('];',html.indexOf('const ATTRS=[')))));
+
+console.log(`RESULT: ${pass} passed, ${fail} failed`);
+if(fail)process.exit(1);
+// 6. UI 規範：不出現調權重／重新擬合，S/X/U 門檻固定
+{
+  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  t('沒有權重面板',!/id="wList"/.test(h)&&!/8 維屬性權重/.test(h));
+  t('沒有重新擬合按鈕',!/refitCalib\(true\)/.test(h));
+  t('沒有可調權重的 range 輸入',!/type="range"/.test(h));
+  t('S/X/U 分頁存在',/id="layer-sxu"/.test(h));
+  t('S/X/U 門檻為常數',/const SXU_S_MIN=80;/.test(h));
+  t('只有語意端點會呼叫外部模型',(h.match(/fetch\(/g)||[]).length===1&&/async function fetchEmbeddings/.test(h));
+  console.log(`UI RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}
