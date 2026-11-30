@@ -440,6 +440,20 @@ select option{background:var(--s2);}
           </div>
         </div>
 
+        <details class="card" id="semModelBox" style="padding:.6rem 1rem;">
+          <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">語意模型連線（選用；未設定時全部用純規則）<span id="semModelState" style="margin-left:8px;"></span></summary>
+          <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
+            <div class="frow">
+              <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="gemini">Google Gemini Embedding</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
+              <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" placeholder="gemini-embedding-001" /></div>
+            </div>
+            <div class="fg"><label>API 金鑰（只存在這台電腦的瀏覽器）</label><input type="password" id="semCfgKey" autocomplete="off" placeholder="Gemini API key" /></div>
+            <div class="fg"><label>自訂端點網址</label><input type="text" id="semCfgUrl" placeholder="https://…" /></div>
+            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到模型取向量；其餘比對都在本機以規則計算。金鑰請在 Google Cloud 限制可用網域。</div>
+            <div class="btn-row"><button class="btn-local" onclick="saveSemanticCfg()">儲存</button><button class="btn-local" onclick="testSemanticEndpoint()">測試連線</button><button class="btn-ghost" onclick="clearSemanticCfg()">清除</button><span id="semanticStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
+          </div>
+        </details>
+
         <div class="btn-row">
           <button class="btn-run" id="runBtn" onclick="runCompare()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
@@ -825,10 +839,25 @@ const SEMANTIC_ENDPOINT_KEY='pat_sim_v39_embedding_endpoint';
 const _embeddingCache=new Map();
 let _semanticLastSource='fallback';
 
+const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg';
+function semanticCfg(){try{return JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null')||{};}catch{return {};}}
 function semanticEndpoint(){
+  const c=semanticCfg();
+  if(c.provider==='gemini'&&c.key)return 'gemini:'+(c.model||'gemini-embedding-001');
+  if(c.provider==='custom'&&c.url)return c.url;
   return (document.getElementById('semanticEndpoint')?.value||localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'').trim();
 }
+function semanticRequest(ep,texts){
+  if(ep.startsWith('gemini:')){
+    const model=ep.slice(7),c=semanticCfg();
+    return {url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
+      init:{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
+        body:JSON.stringify({requests:texts.map(t=>({model:`models/${model}`,content:{parts:[{text:t}]}}))})}};
+  }
+  return {url:ep,init:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts})}};
+}
 function saveSemanticEndpoint(){
+  if(!document.getElementById('semanticEndpoint'))return;
   const v=document.getElementById('semanticEndpoint')?.value?.trim()||'';
   if(v)localStorage.setItem(SEMANTIC_ENDPOINT_KEY,v); else localStorage.removeItem(SEMANTIC_ENDPOINT_KEY);
 }
@@ -839,6 +868,7 @@ function cosineVector(a,b){
   return na&&nb?clamp(dot/(Math.sqrt(na)*Math.sqrt(nb)),-1,1):0;
 }
 function parseEmbeddingResponse(j){
+  if(Array.isArray(j?.embeddings)&&j.embeddings.every(x=>Array.isArray(x?.values)))return j.embeddings.map(x=>x.values);
   if(Array.isArray(j?.embeddings))return j.embeddings;
   if(Array.isArray(j?.vectors))return j.vectors;
   if(Array.isArray(j?.data)&&j.data.every(x=>Array.isArray(x?.embedding)))return j.data.map(x=>x.embedding);
@@ -851,22 +881,23 @@ async function fetchEmbeddings(texts){
   saveSemanticEndpoint();
   const out=new Array(texts.length),missing=[],missingIdx=[];
   texts.forEach((t,i)=>{
-    const k=normTxt(t);
+    const k=String(t).normalize('NFKC').replace(/\s+/g,' ').trim();
     if(_embeddingCache.has(k))out[i]=_embeddingCache.get(k);
     else{missing.push(String(t));missingIdx.push(i);}
   });
   if(missing.length){
-    const res=await fetch(ep,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({texts:missing})
-    });
-    if(!res.ok)throw new Error(`HTTP ${res.status}`);
-    const data=parseEmbeddingResponse(await res.json());
-    if(!data||data.length!==missing.length)throw new Error('embedding response shape / length mismatch');
+    const data=[];
+    for(let b=0;b<missing.length;b+=100){
+      const chunk=missing.slice(b,b+100),rq=semanticRequest(ep,chunk);
+      const res=await fetch(rq.url,rq.init);
+      if(!res.ok)throw new Error(`HTTP ${res.status}`);
+      const part=parseEmbeddingResponse(await res.json());
+      if(!part||part.length!==chunk.length)throw new Error('embedding response shape / length mismatch');
+      data.push(...part);
+    }
     data.forEach((v,j)=>{
       if(!Array.isArray(v)||!v.length)throw new Error('invalid embedding vector');
-      const idx=missingIdx[j],k=normTxt(texts[idx]);
+      const idx=missingIdx[j],k=String(texts[idx]).normalize('NFKC').replace(/\s+/g,' ').trim();
       _embeddingCache.set(k,v);out[idx]=v;
     });
   }
@@ -876,8 +907,8 @@ async function testSemanticEndpoint(){
   const st=document.getElementById('semanticStatus');
   try{
     const ep=semanticEndpoint();
-    if(!ep){st.textContent='請先填入 endpoint';st.style.color='var(--a4)';return;}
-    const vs=await fetchEmbeddings(['regrown epitaxial layer','epitaxial regrowth']);
+    if(!ep){st.textContent='請先選擇來源並儲存';st.style.color='var(--a4)';return;}
+    const vs=await fetchEmbeddings(['再生長磊晶層','epitaxial regrowth layer']);
     const sim=cosineVector(vs[0],vs[1]);
     st.textContent=`✓ API 正常｜vector dim ${vs[0].length}｜test cosine ${sim.toFixed(3)}`;
     st.style.color='var(--a2)';
@@ -2079,6 +2110,17 @@ function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localSto
 // 申復判斷 · 檢索式格式檢查 · 標的名稱（皆不影響相似度分數）
 // ═══════════════════════════════════════
 let _lastPairId=null,_lastRb=null;
+function renderSemanticCfg(){
+  const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
+  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
+  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線設定：Gemini':'● 已連線設定：自訂端點'):'○ 純規則';
+}
+function saveSemanticCfg(){
+  const $=id=>document.getElementById(id),old=semanticCfg(),k=$('semCfgKey').value.trim();
+  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||'gemini-embedding-001',url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
+  localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));_embeddingCache.clear();renderSemanticCfg();toast('已儲存語意模型設定');
+}
+function clearSemanticCfg(){localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
 const SXU_S_MIN=80; // 顯示門檻：固定、不可調，不影響任何分數
 function sxuOf(v4){
   if(!v4||!Array.isArray(v4.elements))return null;
@@ -2174,7 +2216,7 @@ function init(){
     <div class="w-row"><div class="w-head"><div class="w-name">${a.name}</div><div class="w-pct">${Math.round(a.weight*100)}%</div></div>
     <div class="w-bg"><div class="w-fill" style="width:${a.weight*100}%;background:${a.color}"></div></div></div>`).join('');
   addClaimRow('1','','[說明書段落0001]','indep');
-  renderDB();renderAudit();renderCalibInfo();
+  renderDB();renderAudit();renderCalibInfo();renderSemanticCfg();
 }
 init();
 
