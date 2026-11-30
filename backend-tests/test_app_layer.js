@@ -54,7 +54,7 @@ ok('同義詞超過5個會報錯',!SF.validate(good.replace('(排程 OR scheduli
 // 5. 相似度打分程式碼鎖定：與改版前備份逐字相同
 const before=fs.readFileSync(path.join(root,'harness-kit','backups','20261130T0600Z','index.html'),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s||'').digest('hex');
-for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','fetchEmbeddings','scorePair']){
+for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','scorePair']){
   const a=extractFn(before,fn),b=extractFn(html,fn);
   if(a===null&&b===null)continue;
   ok('打分函式未改動：'+fn,sha(a)===sha(b));
@@ -76,4 +76,28 @@ if(fail)process.exit(1);
   t('S/X/U 門檻為常數',/const SXU_S_MIN=80;/.test(h));
   t('只有語意端點會呼叫外部模型',(h.match(/fetch\(/g)||[]).length===1&&/async function fetchEmbeddings/.test(h));
   console.log(`UI RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}
+// 7. 語意模型連線：Gemini 請求格式與回應解析；詞庫跨語言
+{
+  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  const store={pat_sim_semantic_model_cfg:JSON.stringify({provider:'gemini',key:'K',model:'gemini-embedding-001'})};
+  const ctx={localStorage:{getItem:k=>store[k]??null},document:{getElementById:()=>null},JSON,encodeURIComponent,String,Array};
+  vm.createContext(ctx);
+  for(const fn of ['semanticCfg','semanticEndpoint','semanticRequest','parseEmbeddingResponse'])vm.runInContext(extractFn(h,fn),ctx);
+  vm.runInContext("const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg',SEMANTIC_ENDPOINT_KEY='x';",ctx);
+  const ep=vm.runInContext('semanticEndpoint()',ctx);
+  t('Gemini 設定被辨識',ep==='gemini:gemini-embedding-001');
+  const rq=vm.runInContext(`semanticRequest(${JSON.stringify(ep)},['甲','b'])`,ctx);
+  t('Gemini 網址',rq.url.endsWith('/models/gemini-embedding-001:batchEmbedContents'));
+  t('金鑰放在標頭不放網址',rq.init.headers['x-goog-api-key']==='K'&&!rq.url.includes('K'));
+  t('批次請求數量',JSON.parse(rq.init.body).requests.length===2);
+  const parsed=vm.runInContext('parseEmbeddingResponse({embeddings:[{values:[1,2]},{values:[3,4]}]})',ctx);
+  t('解析 Gemini 回應',JSON.stringify(parsed)==='[[1,2],[3,4]]');
+  const V=require(path.join(root,'vocab.js'));
+  const tr=s=>{let x=s;for(const [re,r] of V.ZH_EN)x=x.replace(re,' '+r+' ');return x.replace(/\s+/g,' ').toLowerCase();};
+  t('中文詞轉英文：奈米片',tr('多個奈米片通道').includes('nanosheet'));
+  t('括號英文直接取用',tr('等價多路徑(Equal-Cost Multi-Path)路由').includes('equal-cost multi-path'));
+  t('當…時轉成 when',tr('當等待時間超過門檻時').includes('when'));
+  console.log(`MODEL/VOCAB RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }

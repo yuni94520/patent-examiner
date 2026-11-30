@@ -23,8 +23,9 @@ const ENABLED_DOMAINS = {
   examiner_crypto: true, // PQC / 雜湊 / 視訊簽章（OA 教師標籤驗證）
   examiner_eda: true,    // IC P/G / IR drop / ML（OA 教師標籤驗證）
   examiner_automotive: true, // 車載 OBD / 機械空間配置（OA 教師標籤驗證）
-  telecom:       false,  // 5G / 通訊（草稿，啟用前建議先用實際案例驗證）
-  blockchain:    false,  // 區塊鏈（草稿，啟用前建議先用實際案例驗證）
+  telecom:       true,   // 5G / 通訊（2026-11 審查官核可啟用）
+  blockchain:    true,   // 區塊鏈（2026-11 審查官核可啟用）
+  examiner_general: true, // 跨語言通用詞庫（2026-11 審查官核可）
 };
 
 // ═══ 中譯英對照 ═══════════════════════════════════════════
@@ -143,6 +144,99 @@ const ZH_EN_CATCHALL = [
   [/[\u4e00-\u9fff\uff00-\uffef（）【】、，。：；！？「」]+/g,' '],
 ];
 
+
+// ═══ 2026-11 審查官核可擴充：跨語言比對（中文請求項 ↔ 英文引證）═══════════
+// 1) 申請人在請求項括號內附的英文原文，直接取用（例：等價多路徑(Equal-Cost Multi-Path，ECMP)）
+const ZH_EN_PAREN = [
+  [/[一-鿿]{1,16}\s*[（(]\s*([A-Za-z][A-Za-z0-9 .,，\-\/+]{1,60}?)\s*[)）]/g,' $1 '],
+];
+// 2) 流程與關係用語：讓 8D 的步驟／流程／順序／位置維度在中文請求項也能被偵測
+const ZH_EN_PROCESS = [
+  [/響應於/g,'in response to'],[/回應於/g,'in response to'],[/根據/g,'according to'],[/依據/g,'according to'],[/基於/g,'based on'],
+  [/以便/g,'such that'],[/使得/g,'such that'],[/藉由/g,'by'],[/透過/g,'via'],[/經由/g,'via'],[/通過/g,'via'],
+  [/之後/g,'after'],[/之前/g,'before'],[/接著/g,'then'],[/隨後/g,'subsequently'],[/同時/g,'simultaneously'],
+  [/當([^，。；,;]{1,40}?)時/g,'when $1'],[/若/g,'if'],[/如果/g,'if'],[/否則/g,'else'],[/直到/g,'until'],
+  [/大於/g,'greater than'],[/小於/g,'less than'],[/等於/g,'equal to'],[/超過/g,'exceeds greater than'],[/低於/g,'below less than'],
+  [/門檻值?/g,'threshold'],[/閾值/g,'threshold'],[/臨界值/g,'threshold'],[/比例/g,'ratio'],[/數量/g,'number count'],
+  [/判斷是否/g,'determining whether'],[/判斷/g,'determining'],[/決定/g,'determining'],[/計算/g,'calculating'],[/估算/g,'estimating'],
+  [/比較/g,'comparing'],[/偵測/g,'detecting'],[/檢測/g,'detecting'],[/監控/g,'monitoring'],[/監測/g,'monitoring'],
+  [/設定/g,'configuring setting'],[/配置/g,'configuring'],[/調整/g,'adjusting'],[/更新/g,'updating'],[/儲存/g,'storing'],
+  [/讀取/g,'reading'],[/寫入/g,'writing'],[/輸出/g,'output outputting'],[/輸入/g,'input'],[/發送/g,'transmitting sending'],
+  [/傳送/g,'transmitting'],[/轉發/g,'forwarding'],[/轉送/g,'forwarding'],[/取得/g,'obtaining'],[/獲取/g,'obtaining'],
+  [/生成/g,'generating'],[/建立/g,'establishing'],[/執行/g,'performing executing'],[/啟動/g,'activating'],[/停止/g,'stopping'],
+  [/切換/g,'switching'],[/選取/g,'selecting'],[/分配/g,'allocating'],[/排程/g,'scheduling'],[/對應/g,'corresponding'],
+  [/相鄰/g,'adjacent'],[/之間/g,'between'],[/上方/g,'above over'],[/下方/g,'below under'],[/位於/g,'located disposed'],
+  [/側壁/g,'sidewall'],[/頂面/g,'top surface'],[/底面/g,'bottom surface'],[/水平/g,'horizontal'],[/垂直/g,'vertical'],
+  [/連接/g,'connected connecting'],[/耦接/g,'coupled'],[/電性連接/g,'electrically connected'],[/設置於/g,'disposed on'],[/設置/g,'disposed'],
+  [/環繞/g,'surrounding'],[/覆蓋/g,'covering'],[/延伸/g,'extending'],[/接觸/g,'contacting'],[/重疊/g,'overlapping'],
+  [/步驟/g,'step'],[/方法/g,'method'],[/流程/g,'process'],[/順序/g,'order sequence'],[/週期/g,'period cycle'],
+];
+// 3) 通訊／網路／記憶體／半導體製程／運算／資安 常用詞（長詞在前）
+const ZH_EN_EXAMINER_GENERAL = [
+  // 網路與通訊
+  [/實體編碼子層/g,'physical coding sublayer PCS'],[/同步標頭/g,'synchronization header sync header'],[/區塊類型/g,'block type'],
+  [/有序集/g,'ordered set'],[/低功耗閒置/g,'low power idle LPI'],[/本地故障/g,'local fault'],[/遠端故障/g,'remote fault'],
+  [/控制器區域網路/g,'controller area network CAN'],[/乙太網路供電/g,'power over ethernet PoE'],[/乙太網路/g,'ethernet'],[/乙太網/g,'ethernet'],
+  [/時間敏感網路/g,'time sensitive networking TSN'],[/封包/g,'packet'],[/訊框/g,'frame'],[/標頭/g,'header'],[/酬載/g,'payload'],
+  [/佇列/g,'queue'],[/隊列/g,'queue'],[/中斷/g,'interrupt'],[/重傳/g,'retransmission'],[/確認/g,'acknowledgement'],
+  [/混合自動重複請求/g,'hybrid automatic repeat request HARQ'],[/路由/g,'routing route'],[/路徑/g,'path route'],
+  [/交換器/g,'switch'],[/路由器/g,'router'],[/閘道器?/g,'gateway'],[/伺服器/g,'server'],[/客戶端/g,'client'],[/用戶端/g,'client'],
+  [/終端裝置/g,'terminal device'],[/終端/g,'terminal'],[/網路設備/g,'network device'],[/網路側/g,'network side'],
+  [/用戶設備/g,'user equipment UE'],[/使用者設備/g,'user equipment UE'],[/基地台/g,'base station'],[/存取點/g,'access point AP'],
+  [/無線區域網路/g,'wireless local area network WLAN'],[/無線網路/g,'wireless network'],[/通訊系統/g,'communication system'],
+  [/參考訊號/g,'reference signal'],[/參考信號/g,'reference signal'],[/前導碼/g,'preamble'],[/路徑損耗/g,'path loss'],
+  [/波束成形/g,'beamforming'],[/波束/g,'beam'],[/載波/g,'carrier'],[/頻寬/g,'bandwidth'],[/頻段/g,'frequency band'],
+  [/通道狀態資訊/g,'channel state information CSI'],[/上行鏈路/g,'uplink'],[/下行鏈路/g,'downlink'],[/鏈路/g,'link'],
+  [/控制資訊/g,'control information'],[/資源單元/g,'resource unit RU'],[/資源區塊/g,'resource block'],[/傳呼/g,'paging'],
+  [/長訓練欄位/g,'long training field LTF'],[/訓練欄位/g,'training field'],[/碼字/g,'codeword'],[/密碼本/g,'codebook'],
+  [/調變/g,'modulation'],[/解調/g,'demodulation'],[/編碼器/g,'encoder'],[/解碼器/g,'decoder'],[/收發器/g,'transceiver'],
+  [/接收器/g,'receiver'],[/發射器/g,'transmitter'],[/天線/g,'antenna'],[/時戳/g,'timestamp'],[/時間戳/g,'timestamp'],
+  [/時間同步/g,'time synchronization'],[/同步/g,'synchronization'],[/時脈/g,'clock'],[/時序/g,'timing'],[/延遲/g,'delay latency'],
+  [/流量/g,'traffic flow'],[/壅塞/g,'congestion'],[/頻率/g,'frequency'],[/訊號/g,'signal'],[/信號/g,'signal'],
+  [/位元錯誤率/g,'bit error rate BER'],[/錯誤率/g,'error rate'],[/虛擬位址/g,'virtual address'],[/位址/g,'address'],
+  [/媒體存取控制/g,'media access control MAC'],[/通訊協定/g,'protocol'],[/協定/g,'protocol'],
+  // 運算與軟體
+  [/處理器/g,'processor'],[/控制器/g,'controller'],[/微控制器/g,'microcontroller MCU'],[/記憶體/g,'memory'],[/儲存媒體/g,'storage medium'],
+  [/電腦可讀/g,'computer-readable'],[/作業系統/g,'operating system'],[/應用程式/g,'application'],[/虛擬機/g,'virtual machine'],
+  [/容器/g,'container'],[/雲端/g,'cloud'],[/邊緣運算/g,'edge computing'],[/負載/g,'load'],[/資源/g,'resource'],[/排程器/g,'scheduler'],
+  [/資料庫/g,'database'],[/資料/g,'data'],[/數據/g,'data'],[/資訊/g,'information'],[/訊息/g,'message'],[/指令/g,'instruction command'],
+  [/模組/g,'module'],[/單元/g,'unit'],[/介面/g,'interface'],[/使用者/g,'user'],[/帳號/g,'account'],[/識別碼/g,'identifier ID'],[/識別符/g,'identifier'],
+  [/類神經網路/g,'neural network'],[/神經網路/g,'neural network'],[/機器學習/g,'machine learning'],[/深度學習/g,'deep learning'],
+  [/人工智慧/g,'artificial intelligence AI'],[/強化學習/g,'reinforcement learning'],[/訓練/g,'training'],[/推論/g,'inference'],
+  [/特徵/g,'feature'],[/分類/g,'classification'],[/影像辨識/g,'image recognition'],[/影像/g,'image'],[/模型/g,'model'],
+  // 資安
+  [/數位簽章/g,'digital signature'],[/簽章/g,'signature'],[/金鑰/g,'key'],[/公鑰/g,'public key'],[/私鑰/g,'private key'],
+  [/加密/g,'encryption encrypt'],[/解密/g,'decryption decrypt'],[/認證/g,'authentication'],[/驗證/g,'verification authentication'],
+  [/授權/g,'authorization'],[/憑證/g,'certificate credential'],[/雜湊/g,'hash'],[/一次性密碼/g,'one-time password OTP'],[/區塊鏈/g,'blockchain'],
+  // 記憶體
+  [/動態隨機存取記憶體/g,'DRAM'],[/快閃記憶體/g,'flash memory'],[/高頻寬記憶體/g,'high bandwidth memory HBM'],[/記憶胞/g,'memory cell'],
+  [/記憶單元/g,'memory cell'],[/字元線/g,'word line'],[/位元線/g,'bit line'],[/源極線/g,'source line'],[/感測放大器/g,'sense amplifier'],
+  [/擦除/g,'erase'],[/抹除/g,'erase'],[/編程/g,'program'],[/程式化/g,'program'],[/讀取電壓/g,'read voltage'],[/臨界電壓/g,'threshold voltage'],
+  [/錯誤更正/g,'error correction ECC'],[/錯誤校正/g,'error correction ECC'],[/脈衝寬度/g,'pulse width'],[/脈衝/g,'pulse'],
+  // 半導體結構與製程
+  [/修整/g,'trim trimming'],[/回凹/g,'recess etch back'],[/回蝕/g,'etch back'],[/製程/g,'process'],[/標頭碼/g,'header code'],[/類型碼/g,'type code'],[/內容碼/g,'content code'],
+  [/環繞式閘極/g,'gate all around GAA'],[/奈米片/g,'nanosheet'],[/鰭狀/g,'fin'],[/鰭片/g,'fin'],[/內部間隔物/g,'inner spacer'],
+  [/間隔物/g,'spacer'],[/犧牲層/g,'sacrificial layer'],[/磊晶/g,'epitaxial epitaxy'],[/源極\/汲極/g,'source/drain S/D'],
+  [/高電子遷移率電晶體/g,'high electron mobility transistor HEMT'],[/異質接面雙極電晶體/g,'heterojunction bipolar transistor HBT'],
+  [/電位障壁層/g,'barrier layer'],[/障壁層/g,'barrier layer'],[/阻擋層/g,'barrier layer blocking layer'],[/通道層/g,'channel layer'],
+  [/氮化鎵/g,'gallium nitride GaN'],[/氮化鋁鎵/g,'AlGaN'],[/氮化物/g,'nitride'],[/氮化矽/g,'silicon nitride'],[/氧化矽/g,'silicon oxide'],
+  [/矽鍺/g,'silicon germanium SiGe'],[/絕緣層上覆矽/g,'silicon on insulator SOI'],[/富陷阱層/g,'trap rich layer'],
+  [/金屬-絕緣體-金屬/g,'metal insulator metal MIM'],[/電容器/g,'capacitor'],[/電容/g,'capacitor capacitance'],[/電阻/g,'resistor resistance'],
+  [/二極體/g,'diode'],[/二極管/g,'diode'],[/電晶體/g,'transistor'],[/基板/g,'substrate'],[/基材/g,'substrate'],[/晶圓/g,'wafer'],
+  [/晶片/g,'chip die'],[/晶粒/g,'die'],[/封裝/g,'package packaging'],[/中介層/g,'interposer'],[/重佈線/g,'redistribution layer RDL'],
+  [/再分配結構/g,'redistribution structure'],[/通孔/g,'via'],[/導通孔/g,'via'],[/貫孔/g,'through via'],[/凸塊/g,'bump'],[/焊墊/g,'pad'],[/接墊/g,'pad'],
+  [/金屬線/g,'metal line'],[/導線/g,'conductive line wire'],[/導電/g,'conductive'],[/絕緣/g,'insulating dielectric'],[/介電/g,'dielectric'],
+  [/硬遮罩/g,'hard mask'],[/遮罩/g,'mask'],[/光阻/g,'photoresist'],[/蝕刻/g,'etching etch'],[/沉積/g,'depositing deposition'],
+  [/退火/g,'annealing'],[/摻雜/g,'doping doped'],[/佈植/g,'implantation'],[/研磨/g,'grinding polishing'],[/化學機械研磨/g,'chemical mechanical polishing CMP'],
+  [/電鍍/g,'electroplating'],[/凹部/g,'recess'],[/凹槽/g,'recess groove'],[/開口/g,'opening'],[/溝槽/g,'trench'],[/空腔/g,'cavity'],
+  [/堆疊/g,'stack stacked'],[/薄膜/g,'thin film'],[/厚度/g,'thickness'],[/層/g,' layer '],[/電極/g,'electrode'],[/端子/g,'terminal'],
+  [/玻璃/g,'glass'],[/陶瓷/g,'ceramic'],[/電漿/g,'plasma'],[/腔室/g,'chamber'],[/靜電放電/g,'electrostatic discharge ESD'],
+  // 電力與控制
+  [/受電設備/g,'powered device PD'],[/供電設備/g,'power sourcing equipment PSE'],[/電源/g,'power supply'],[/電壓/g,'voltage'],
+  [/電流/g,'current'],[/功率/g,'power'],[/節能/g,'energy saving power saving'],[/耗電/g,'power consumption'],[/電池/g,'battery'],
+  [/感測器/g,'sensor'],[/感測/g,'sensing'],[/控制訊號/g,'control signal'],[/開關/g,'switch'],[/繼電器/g,'relay'],
+];
+
 // ═══ 英文同義詞正規化（SYN）═══════════════════════════════
 const SYN_HEVC = [
   [/\bFIR\b/gi,'interp-filter FIR'],[/\bDCT\b/gi,'discrete cosine transform DCT'],
@@ -227,7 +321,7 @@ function _mergePats(base, extra){
   return out;
 }
 
-let _zh = [...ZH_EN_COMMON];
+let _zh = [...ZH_EN_PAREN, ...ZH_EN_COMMON];
 let _syn = [];
 let _pats = _mergePats(PATS_BASE, null);
 
@@ -244,8 +338,15 @@ if (ENABLED_DOMAINS.examiner_memory||ENABLED_DOMAINS.examiner_wireless||ENABLED_
   _syn.push(...SYN_EXAMINER); _pats = _mergePats(_pats, PATS_EXAMINER);
 }
 
+if (ENABLED_DOMAINS.examiner_general) { _zh.push(...ZH_EN_EXAMINER_GENERAL, ...ZH_EN_PROCESS); }
 _zh.push(...ZH_EN_STRUCTURAL); // 通用結構語言（域內長詞優先於此）
 _zh.push(...ZH_EN_CATCHALL); // CJK 清除永遠最後
+
+// 最長詞優先：避免「奈米片」先被「奈米」拆掉。括號英文最先、CJK 清除最後，其餘依中文字數由長到短（同長維持原順序）。
+const _cjkLen = re => (re.source.match(/[\u4e00-\u9fff]/g) || []).length;
+const _head = _zh.filter(x => ZH_EN_PAREN.includes(x)), _tail = _zh.filter(x => ZH_EN_CATCHALL.includes(x));
+const _mid = _zh.filter(x => !_head.includes(x) && !_tail.includes(x)).map((x, i) => [x, i]).sort((a, b) => _cjkLen(b[0][0]) - _cjkLen(a[0][0]) || a[1] - b[1]).map(x => x[0]);
+_zh = [..._head, ..._mid, ..._tail];
 
 const VOCAB = { ZH_EN: _zh, SYN: _syn, PATS: _pats, ENABLED_DOMAINS, RULE_ENGINE_VERSION:'v4.0.0-shadow.2' };
 
