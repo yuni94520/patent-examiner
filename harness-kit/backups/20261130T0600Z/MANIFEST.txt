@@ -1,0 +1,4 @@
+date: 2026-11-30
+original: index.html, .github/workflows/deploy-pages.yml
+source_sha: c885eae33c82ce9b30be9e48e86612cff5286fff
+reason: 新增申復判斷分頁、檢索式格式檢查、案件身分修正、PWA；相似度打分不變
