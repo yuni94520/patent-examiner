@@ -101,3 +101,19 @@ if(fail)process.exit(1);
   t('當…時轉成 when',tr('當等待時間超過門檻時').includes('when'));
   console.log(`MODEL/VOCAB RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }
+// 8. 開源模型：Ollama 請求格式、瀏覽器模型設定
+{
+  const h=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  const mk=cfg=>{const st={pat_sim_semantic_model_cfg:JSON.stringify(cfg)};const ctx={localStorage:{getItem:k=>st[k]??null},document:{getElementById:()=>null},JSON,encodeURIComponent,String,Array};vm.createContext(ctx);
+    for(const fn of ['semanticCfg','semanticEndpoint','semanticRequest'])vm.runInContext(extractFn(h,fn),ctx);vm.runInContext("const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg',SEMANTIC_ENDPOINT_KEY='x';",ctx);return ctx;};
+  let c=mk({provider:'ollama',model:'bge-m3',url:'http://localhost:11434/'});
+  const ep=vm.runInContext('semanticEndpoint()',c);
+  const rq=vm.runInContext(`semanticRequest(${JSON.stringify(ep)},['甲','b'])`,c);
+  t('Ollama 網址',rq.url==='http://localhost:11434/api/embed');
+  t('Ollama 本文',JSON.parse(rq.init.body).model==='bge-m3'&&JSON.parse(rq.init.body).input.length===2);
+  c=mk({provider:'browser'});
+  t('瀏覽器模型預設 multilingual-e5-small',vm.runInContext('semanticEndpoint()',c)==='browser:Xenova/multilingual-e5-small');
+  t('瀏覽器模型不走 fetch',/if\(ep\.startsWith\('browser:'\)\)\{const part=await browserEmbed/.test(h));
+  console.log(`OPEN-MODEL RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}

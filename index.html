@@ -444,12 +444,12 @@ select option{background:var(--s2);}
           <summary style="cursor:pointer;font-family:var(--mono);font-size:10px;color:var(--mt);">語意模型連線（選用；未設定時全部用純規則）<span id="semModelState" style="margin-left:8px;"></span></summary>
           <div class="card-body" style="gap:.5rem;padding:.6rem 0 0;">
             <div class="frow">
-              <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="gemini">Google Gemini Embedding</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
-              <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" placeholder="gemini-embedding-001" /></div>
+              <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="browser">開源模型・在瀏覽器內執行（不需安裝）</option><option value="ollama">開源模型・本機 Ollama</option><option value="gemini">Google Gemini Embedding（雲端）</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
+              <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" list="semModelList" placeholder="Xenova/multilingual-e5-small" /><datalist id="semModelList"><option value="Xenova/multilingual-e5-small"><option value="Xenova/multilingual-e5-base"><option value="Xenova/bge-m3"><option value="bge-m3"><option value="qwen3-embedding"><option value="gemini-embedding-001"></datalist></div>
             </div>
             <div class="fg"><label>API 金鑰（只存在這台電腦的瀏覽器）</label><input type="password" id="semCfgKey" autocomplete="off" placeholder="Gemini API key" /></div>
-            <div class="fg"><label>自訂端點網址</label><input type="text" id="semCfgUrl" placeholder="https://…" /></div>
-            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到模型取向量；其餘比對都在本機以規則計算。金鑰請在 Google Cloud 限制可用網域。</div>
+            <div class="fg"><label>端點網址（Ollama 預設 http://localhost:11434；自訂端點填完整網址）</label><input type="text" id="semCfgUrl" placeholder="http://localhost:11434" /></div>
+            <div class="info-box">只有語意比對會呼叫模型，其餘比對都在本機以規則計算。「瀏覽器內執行」與「本機 Ollama」文字不會離開這台電腦；「Gemini」會送到 Google。Ollama 需設定環境變數 OLLAMA_ORIGINS 允許本網站。</div>
             <div class="btn-row"><button class="btn-local" onclick="saveSemanticCfg()">儲存</button><button class="btn-local" onclick="testSemanticEndpoint()">測試連線</button><button class="btn-ghost" onclick="clearSemanticCfg()">清除</button><span id="semanticStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
           </div>
         </details>
@@ -843,11 +843,30 @@ const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg';
 function semanticCfg(){try{return JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null')||{};}catch{return {};}}
 function semanticEndpoint(){
   const c=semanticCfg();
+  if(c.provider==='browser')return 'browser:'+(c.model||'Xenova/multilingual-e5-small');
+  if(c.provider==='ollama')return 'ollama:'+(c.model||'bge-m3')+'@'+(c.url||'http://localhost:11434');
   if(c.provider==='gemini'&&c.key)return 'gemini:'+(c.model||'gemini-embedding-001');
   if(c.provider==='custom'&&c.url)return c.url;
   return (document.getElementById('semanticEndpoint')?.value||localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'').trim();
 }
+// 開源模型在瀏覽器內執行（Transformers.js）：文字不離開本機；第一次使用會下載模型並由瀏覽器快取
+const TRANSFORMERS_JS_URL='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
+let _browserExtractor=null,_browserModel='';
+async function browserEmbed(model,texts){
+  if(!_browserExtractor||_browserModel!==model){
+    const T=await import(TRANSFORMERS_JS_URL);
+    _browserExtractor=await T.pipeline('feature-extraction',model,{dtype:/bge-m3/i.test(model)?'q8':'fp32'});_browserModel=model;
+  }
+  const isE5=/e5/i.test(model);
+  const input=isE5?texts.map(t=>'query: '+t):texts; // e5 系列需加前綴；兩邊同一前綴做對稱比對
+  const out=await _browserExtractor(input,{pooling:isE5?'mean':'cls',normalize:true});
+  return out.tolist();
+}
 function semanticRequest(ep,texts){
+  if(ep.startsWith('ollama:')){
+    const rest=ep.slice(7),at=rest.indexOf('@'),model=rest.slice(0,at),base=rest.slice(at+1).replace(/\/+$/,'');
+    return {url:base+'/api/embed',init:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,input:texts})}};
+  }
   if(ep.startsWith('gemini:')){
     const model=ep.slice(7),c=semanticCfg();
     return {url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
@@ -888,7 +907,9 @@ async function fetchEmbeddings(texts){
   if(missing.length){
     const data=[];
     for(let b=0;b<missing.length;b+=100){
-      const chunk=missing.slice(b,b+100),rq=semanticRequest(ep,chunk);
+      const chunk=missing.slice(b,b+100);
+      if(ep.startsWith('browser:')){const part=await browserEmbed(ep.slice(8),chunk);if(!part||part.length!==chunk.length)throw new Error('browser embedding length mismatch');data.push(...part);continue;}
+      const rq=semanticRequest(ep,chunk);
       const res=await fetch(rq.url,rq.init);
       if(!res.ok)throw new Error(`HTTP ${res.status}`);
       const part=parseEmbeddingResponse(await res.json());
@@ -2113,11 +2134,12 @@ let _lastPairId=null,_lastRb=null;
 function renderSemanticCfg(){
   const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
   $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
-  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線設定：Gemini':'● 已連線設定：自訂端點'):'○ 純規則';
+  const names={browser:'瀏覽器內開源模型',ollama:'本機 Ollama',gemini:'Gemini',custom:'自訂端點'};
+  $('semModelState').textContent=semanticEndpoint()?`● 語意模型：${names[c.provider]||'自訂'}（${c.model||''}）`:'○ 純規則';
 }
 function saveSemanticCfg(){
   const $=id=>document.getElementById(id),old=semanticCfg(),k=$('semCfgKey').value.trim();
-  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||'gemini-embedding-001',url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
+  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||({browser:'Xenova/multilingual-e5-small',ollama:'bge-m3',gemini:'gemini-embedding-001'}[$('semCfgProvider').value]||''),url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
   localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));_embeddingCache.clear();renderSemanticCfg();toast('已儲存語意模型設定');
 }
 function clearSemanticCfg(){localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
