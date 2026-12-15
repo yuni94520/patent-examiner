@@ -26,6 +26,9 @@
 | `tools/doc_registry.py` | 依檔案 sha256 指派固定匿名編號 |
 | `tools/verify_refs.py` | 資料品質關卡（殘留標記、案號↔公開號、引證存在、時序、引文↔全文） |
 | `tools/dedupe_oa.py` | 新進意見書與既有檔去重報告 |
+| `tools/import_fulltext.py` | 匯入引證全文（PDF／TXT）到 `data/fulltext/` |
+| `tools/pool.js` | 評估候選池：`--pool=cited`（引用段落）或 `--pool=full`（引證全文） |
+| `db/precedent_db.py`、`db/p1_parity.sh` | SQLite 判例資料庫入庫／匯出與等價核對 |
 | `tools/glossary.py` | 一般術語表＋判例詞對（以匿名編號（D01…）標註來源案件，供留一案排除） |
 | `tools/build_lexicon.py` | 產生 `zh-canon.js`、`learned-lexicon.js` |
 | `tools/dump_rows.js` | 用網頁同一份程式碼算特徵 |

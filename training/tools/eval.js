@@ -4,6 +4,9 @@ const repo=process.argv[2],data=JSON.parse(fs.readFileSync(process.argv[3],'utf8
 const LOO=process.argv.includes('--loo');
 const SAMPLE=+((process.argv.find(a=>a.startsWith('--sample='))||'').split('=')[1]||0);
 const recs=data.records;
+const POOL=require('./pool.js').make(data,process.argv);  // v4.5 P3：--pool=cited|full
+const candidateText=d=>POOL.candidateText(d);
+
 const docs=[...new Set(recs.map(r=>r.doc))];
 function pool(doc,ref){const seen=new Set(),out=[];for(const r of recs)if(r.doc===doc&&r.ref===ref)for(const p of r.passages){const k=p.orig;if(!seen.has(k)){seen.add(k);out.push(p.orig);}}return out;}
 function claimText(doc,claim){return recs.filter(r=>r.doc===doc&&r.claim===claim&&r.fmt!=='gap').map(r=>r.element).filter((x,i,a)=>a.indexOf(x)===i).join('；');}
@@ -30,7 +33,7 @@ const mean=a=>a.reduce((x,y)=>x+y,0)/Math.max(1,a.length);
       const ct=claimText(doc,c);if(ct.length<20)continue;
       const scores=[];
       let others=docs;if(SAMPLE){let h=0;for(const ch of doc)h=(h*31+ch.charCodeAt(0))>>>0;const rnd=()=>(h=(h*1103515245+12345)>>>0)/4294967296;others=[doc,...docs.filter(x=>x!==doc).map(x=>[rnd(),x]).sort((a,b)=>a[0]-b[0]).slice(0,SAMPLE).map(x=>x[1])];}
-      for(const d2 of others){const P=pool(d2,'1');if(!P.length)continue;const r=await E.evaluatePair(ct,P.join('\n'));scores.push({d2,s:r.final_score,cap:(r.prompt_policy.cap_reasons||[]).map(x=>x.id).join('|')});}
+      for(const d2 of others){const P=pool(d2,'1');if(!P.length)continue;const r=await E.evaluatePair(ct,candidateText(d2));scores.push({d2,s:r.final_score,cap:(r.prompt_policy.cap_reasons||[]).map(x=>x.id).join('|')});}
       const own=scores.find(x=>x.d2===doc);if(!own)continue;
       res.claim.pos.push(own.s);for(const x of scores)if(x.d2!==doc)res.claim.neg.push(x.s);
       const rank=1+scores.filter(x=>x.d2!==doc&&x.s>=own.s).length;if(rank===1)res.claim.rank1++;res.claim.n++;
@@ -39,6 +42,7 @@ const mean=a=>a.reduce((x,y)=>x+y,0)/Math.max(1,a.length);
   }
   const e=res.element,c=res.claim;
   const out={
+    ...POOL.stats(),
     element_pos_mean:+mean(e.pos).toFixed(1),element_neg_mean:+mean(e.neg).toFixed(1),element_auc:+auc(e.pos,e.neg).toFixed(3),
     element_pos_ge70:+(e.pos.filter(x=>x>=70).length/e.pos.length).toFixed(3),element_top1:+(e.top1/e.n).toFixed(3),n_pos:e.pos.length,n_neg:e.neg.length,
     claim_own_mean:+mean(c.pos).toFixed(1),claim_other_mean:+mean(c.neg).toFixed(1),claim_auc:+auc(c.pos,c.neg).toFixed(3),
