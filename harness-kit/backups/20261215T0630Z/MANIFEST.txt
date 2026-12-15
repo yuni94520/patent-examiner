@@ -1,0 +1,4 @@
+date: 2026-12-15
+source_sha: 7c9822d8b947f18ea879645055b74051b41a021d
+files: index.html, vocab.js, backend-tests/test_app_layer.js, sw.js, deploy-pages.yml
+reason: 審查官核可修改相似度打分函式（以過往審查意見書判例訓練）；改版前備份

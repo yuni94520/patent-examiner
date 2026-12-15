@@ -172,7 +172,17 @@ select option{background:var(--s2);}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
 .score-hd{padding:1.15rem 1.3rem .95rem;border-bottom:1px solid var(--bd);background:linear-gradient(180deg,var(--s2),rgba(19,24,41,.4));
   display:grid;grid-template-columns:auto 1fr auto;gap:1.3rem;align-items:start;}
-.score-big{font-family:var(--mono);font-size:52px;font-weight:300;line-height:1;letter-spacing:-.02em;}
+.score-big{font-family:var(--mono);font-size:96px;font-weight:300;line-height:1;letter-spacing:-.03em;}
+.exam-chip{font-family:var(--mono);font-size:13px;font-weight:600;padding:5px 12px;border-radius:10px;background:rgba(129,140,248,.1);border:1px solid rgba(129,140,248,.35);color:var(--a1);}
+.exam-chip b{font-size:26px;font-weight:500;margin-right:6px;}
+.score-reasons{padding:.9rem 1.3rem;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:6px;}
+.score-reasons .rs-title,.claim-summary .rs-title{font-size:11px;color:var(--mt);letter-spacing:.04em;margin-bottom:2px;}
+.reason{display:flex;gap:8px;font-size:13px;line-height:1.55;color:var(--tx);}
+.reason .ri{width:14px;flex-shrink:0;text-align:center;color:var(--mt);}
+.reason.verdict{font-weight:600;font-size:14px;}.reason.verdict .ri{color:var(--a1);}
+.reason.match .ri{color:var(--a2);}.reason.missing .ri,.reason.cap .ri{color:var(--a4);}.reason.penalty .ri{color:var(--a3);}.reason.note{color:var(--a3);}
+.claim-summary{padding:.75rem 1.3rem;border-bottom:1px solid var(--bd);font-size:12.5px;line-height:1.6;color:var(--tx);}
+.b-reasons{display:flex;flex-direction:column;gap:2px;margin-top:4px;}.b-reasons .reason{font-size:12px;}
 .score-big.H{color:var(--a4);text-shadow:0 0 34px rgba(248,113,113,0.42);}
 .score-big.M{color:var(--a3);text-shadow:0 0 34px rgba(245,166,35,0.38);}
 .score-big.L{color:var(--a2);text-shadow:0 0 34px rgba(52,211,153,0.38);}
@@ -277,7 +287,7 @@ select option{background:var(--s2);}
 .b-row{display:flex;align-items:center;gap:9px;background:var(--s2);border:1px solid var(--bd);border-radius:var(--rs);padding:7px 11px;transition:border-color .18s;}
 .b-row:hover{border-color:var(--bdm);}
 .b-rank{font-family:var(--mono);font-size:9px;color:var(--dm);width:14px;flex-shrink:0;}
-.b-score{font-family:var(--mono);font-size:13px;font-weight:500;width:36px;flex-shrink:0;}
+.b-score{font-family:var(--mono);font-size:30px;font-weight:400;width:64px;flex-shrink:0;line-height:1;}
 .b-id{font-family:var(--mono);font-size:10px;color:var(--a1);width:130px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .b-prev{flex:1;font-family:var(--mono);font-size:9px;color:var(--mt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .b-elem{font-family:var(--mono);font-size:9px;width:60px;flex-shrink:0;text-align:right;}
@@ -471,6 +481,7 @@ select option{background:var(--s2);}
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;">
               <div class="tier-chip" id="tierChip">—</div>
+              <div class="exam-chip" id="examChip" style="display:none"></div>
               <div style="font-size:11px;color:var(--mt);margin-top:2px;" id="tierLine">—</div>
             </div>
             <div class="score-meta">
@@ -478,6 +489,8 @@ select option{background:var(--s2);}
               <div class="score-sub" id="rCit">—</div>
             </div>
           </div>
+          <div class="score-reasons" id="scoreReasons"></div>
+          <div class="claim-summary" id="claimSummaryBox"></div>
           <div class="score-body">
             <div class="slayer-tabs">
               <button class="slayer-btn active" onclick="showLayer('overview',this)">① 發現：排序分數</button>
@@ -711,7 +724,11 @@ select option{background:var(--s2);}
   </div>
 </div>
 
+<script src="zh-canon.js"></script>
+<script src="learned-lexicon.js"></script>
 <script src="vocab.js"></script>
+<script src="precedent-model.js"></script>
+<script src="examiner-scale.js"></script>
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="prompt-screening-policy.js"></script>
@@ -782,7 +799,7 @@ let GOLDEN=[
 // v3.9.0 SEMANTIC EVIDENCE ALIGNMENT · MULTI-FEATURE RAW MODEL
 // Initial raw-model weights are provisional and must later be replaced by validation-trained weights.
 // ═══════════════════════════════════════
-const SCORING_VERSION = (typeof window!=='undefined'&&window.PromptScreeningPolicy?.version)||'v4.1.0-prompt-aligned-screening-unavailable';
+const SCORING_VERSION = ((typeof window!=='undefined'&&window.PromptScreeningPolicy?.version)||'v4.1.0-prompt-aligned-screening-unavailable')+'+'+((typeof window!=='undefined'&&window.PrecedentModel?.version)||'no-precedent-model');
 const RULE_SCORING_VERSION = (typeof window!=='undefined'&&window.RuleEngineV4?.version)||'v4-unavailable';
 // Keep v3.5 storage keys so existing verification/calibration data survives the v3.6 UI/parser upgrade.
 const DB_KEY='pat_sim_v35_db';
@@ -797,11 +814,36 @@ const SYN   = _V ? (_V.SYN||[]) : [];
 const PATS  = _V ? (_V.PATS||{}) : {};
 
 function clamp(v,a=0,b=1){return Math.max(a,Math.min(b,v));}
+// ═══════════════════════════════════════
+// v4.2 中文正規化（繁簡＋兩岸用語）＋判例詞庫
+// 繁體請求項與 CN 簡體引證先統一字形與用語，再做中譯英；vocab.js 的中文 regex 也轉成同一字形。
+// ═══════════════════════════════════════
+const _ZC=(typeof window!=='undefined'&&window.ZhCanon)||null;
+const _LL=(typeof window!=='undefined'&&window.LearnedLexicon)||null;
+function zhCanon(s){return _ZC?_ZC.canon(String(s)):String(s);}
+function _escRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function buildCanonZhEn(){
+  if(!ZH_EN.length)return [];
+  const cjk=re=>(re.source.match(/[一-鿿]/g)||[]).length;
+  const conv=([p,r])=>{try{return [new RegExp(zhCanon(p.source),p.flags),r];}catch{return [p,r];}};
+  const head=ZH_EN.slice(0,1).map(conv),tail=ZH_EN.slice(-1);
+  const mid=ZH_EN.slice(1,-1).map(conv);
+  const learned=(_LL?_LL.entries():[]).map(([zh,en])=>[new RegExp(_escRe(zhCanon(zh)),'g'),en]);
+  const merged=[...learned,...mid].map((x,i)=>[x,i]).sort((a,b)=>cjk(b[0][0])-cjk(a[0][0])||a[1]-b[1]).map(x=>x[0]);
+  return [...head,...merged,...tail];
+}
+let ZH_EN_C=buildCanonZhEn();
+const _NORM_CACHE=new Map();
 function normTxt(text=''){
-  let t=String(text).normalize('NFKC');
-  if(/[\u4e00-\u9fff]/.test(t)) for(const [p,r] of ZH_EN) t=t.replace(p,' '+r+' ');
+  const key=String(text);
+  const hit=_NORM_CACHE.get(key);if(hit!==undefined)return hit;
+  let t=key.normalize('NFKC');
+  if(/[一-鿿]/.test(t)){t=zhCanon(t);for(const [p,r] of ZH_EN_C) t=t.replace(p,' '+r+' ');}
   for(const [p,r] of SYN) t=t.replace(p,' '+r+' ');
-  return t.toLowerCase().replace(/[“”‘’]/g,'"').replace(/\s+/g,' ').trim();
+  t=t.toLowerCase().replace(/[“”‘’]/g,'"').replace(/\s+/g,' ').trim();
+  if(_NORM_CACHE.size>20000)_NORM_CACHE.clear();
+  _NORM_CACHE.set(key,t);
+  return t;
 }
 function tokens(text){
   const t=normTxt(text);
@@ -1155,59 +1197,206 @@ async function denseScoreQuerySet(queries,passages){
   }
 }
 
-// v3.9: two-stage Evidence Alignment.
-// Stage 1 = cheap local shortlist; Stage 2 = semantic embedding rerank + passage-local concept score.
-async function bestEvidence(element,citation){
+// ═══════════════════════════════════════
+// v4.2 PRECEDENT-TRAINED EVIDENCE SCORE
+// 要件分數＝「審查官會認定此段落已揭露此技術特徵」的機率。
+// 特徵：中文字詞覆蓋率（繁簡/兩岸用語統一後）、英文術語覆蓋率（中譯英後）、既有詞彙/概念分數；
+// 係數由審查官過往審查意見書擬合，固定寫在 precedent-model.js（介面不提供調權重）。
+// ═══════════════════════════════════════
+const _PM=(typeof window!=='undefined'&&window.PrecedentModel)||null;
+const ZH_STOP_GRAMS=new Set(['一种','一个','所述','其中','包括','包含','以及','用以','用于','进行','具有','至少','第一','第二','第三','第四','多个','复数','该等','个第','一第','该第','以使','使得','并且','系为','此外','上述','如下','藉由','透过','根据','用来','可以','能够','中的','之一','一或','或更','更多','个该','该一','一该','为一','于一','与一','及一','对该','于该','的该','以该','将该','由该','在该','从该']);
+const EN_STOP_V42=new Set([...CONCEPT_STOP_V39,'the','and','for','with','that','this','these','those','which','are','may','can','one','more','each','such','also','other','than','being','based','according','whereby','further','thereof','herein','via','into','onto','within','between','any','all','some','not','has','have','having','its','their','when','where','then','there','example','embodiment','embodiments','configured','perform','performing','performed','provide','provided','providing']);
+function zhGramSet(text){
+  const runs=zhCanon(String(text)).match(/[一-鿿]+/g)||[];
+  const s=new Set();
+  for(const r of runs)for(let i=0;i<r.length-1;i++){const g=r.slice(i,i+2);if(!ZH_STOP_GRAMS.has(g))s.add(g);}
+  return s;
+}
+const ZH_STOP_CHARS=new Set([...'的之及与和或于在为以将对由被其该所述一种个第包括含具有进行用使得并且中是可每此等从至少多']);
+function zhCharSet(text){
+  const s=new Set();for(const c of zhCanon(String(text)))if(/[一-鿿]/.test(c)&&!ZH_STOP_CHARS.has(c))s.add(c);return s;
+}
+// 關係/限定用語：請求項的比較、位置、順序、條件限定。引證若完全沒有這些字，常是審查官判「未揭露」的原因。
+const REL_MARKERS=['大于','小于','高于','低于','等于','超过','不超过','以上','以下','之间','上方','下方','之上','之下','相邻','邻近','对准','对齐','平行','垂直','穿过','贯穿','延伸','环绕','围绕','覆盖','接触','重叠','直接','间接','同时','之前','之后','响应','回应','根据','依据','基于','当','若','如果','仅','不','未','无','至少','最高','最低','最大','最小','相同','不同','相反','互换','依序','依次','交替','分别','独立','共用','同一'];
+function relMarkerSet(text){
+  const t=zhCanon(String(text)),s=new Set();
+  for(const m of REL_MARKERS)if(t.includes(m))s.add(m);
+  for(const m of (t.match(/\d+(?:\.\d+)?\s*(?:%|nm|μm|um|mm|v|db|hz|khz|mhz|ghz|ms|奈米|微米|毫米|伏特|倍|度)/gi)||[]))s.add('#'+m.replace(/\s+/g,'').toLowerCase());
+  return s;
+}
+function enStem(w){for(const suf of ['izations','ization','ations','ation','ings','ing','edly','ed','ers','er','es','s'])if(w.length>suf.length+3&&w.endsWith(suf))return w.slice(0,-suf.length);return w;}
+function enTermSet(text){
+  const s=new Set();
+  for(const w of (normTxt(text).match(/[a-z][a-z0-9]{2,}/g)||[])){if(!EN_STOP_V42.has(w))s.add(enStem(w));}
+  return s;
+}
+const _CIT_INDEX=new Map();
+function citationIndex(citation){
+  const key=String(citation);let ix=_CIT_INDEX.get(key);if(ix)return ix;
   const passages=splitCitationPassages(citation);
-  if(!passages.length){
+  const zh=passages.map(p=>zhGramSet(p.text)),en=passages.map(p=>enTermSet(p.text)),zh1=passages.map(p=>zhCharSet(p.text));
+  const rel=passages.map(p=>relMarkerSet(p.text));
+  const cjk=passages.map(p=>((p.text.match(/[一-鿿]/g)||[]).length/Math.max(1,p.text.length))>=0.2);
+  const df=sets=>{const m=new Map();for(const s of sets)for(const x of s)m.set(x,(m.get(x)||0)+1);return m;};
+  ix={passages,zh,en,zh1,rel,cjk,dfZh:df(zh),dfEn:df(en),dfZh1:df(zh1),N:passages.length};
+  if(_CIT_INDEX.size>50)_CIT_INDEX.clear();
+  _CIT_INDEX.set(key,ix);return ix;
+}
+function weightedCoverage(q,P,df,N){
+  if(!q||!q.size)return 0;let num=0,den=0;
+  for(const x of q){const w=Math.log((N+1)/((df.get(x)||0)+0.5))+1;den+=w;if(P.has(x))num+=w;}
+  return den?num/den:0;
+}
+function elementQuery(element){return {zh:zhGramSet(element),en:enTermSet(element),zh1:zhCharSet(element),rel:relMarkerSet(element)};}
+function evidenceFeatures(q,ix,i){
+  if(q instanceof Set)q={zh:q,en:arguments[1],zh1:new Set(),rel:new Set()},ix=arguments[2],i=arguments[3]; // legacy signature (qZh,qEn,ix,i)
+  const same=ix.cjk[i]&&q.zh.size>=2?1:0;
+  const zh=same?weightedCoverage(q.zh,ix.zh[i],ix.dfZh,ix.N):0;
+  const zh1=same?weightedCoverage(q.zh1,ix.zh1[i],ix.dfZh1,ix.N):0;
+  const en=weightedCoverage(q.en,ix.en[i],ix.dfEn,ix.N);
+  let rel=1;if(q.rel.size&&same){let h=0;for(const m of q.rel)if(ix.rel[i].has(m))h++;rel=h/q.rel.size;}
+  return {zh,zh1,en,same,rel,relCount:q.rel.size};
+}
+// 一個技術特徵常由兩段引證共同揭露（審查官意見書中常見【0071；0072】）：加計與最佳另一段合併的覆蓋率。
+function unionCoverage(q,ix,i,j){
+  if(j==null||j===i)return null;
+  const U=(a,b)=>{const s=new Set(a);for(const x of b)s.add(x);return s;};
+  const same=ix.cjk[i]&&q.zh.size>=2;
+  const zh=same?weightedCoverage(q.zh,U(ix.zh[i],ix.zh[j]),ix.dfZh,ix.N):0;
+  const en=weightedCoverage(q.en,U(ix.en[i],ix.en[j]),ix.dfEn,ix.N);
+  return Math.max(zh,en);
+}
+function passageEvidenceFeatures(element,q,ix,i,partner){
+  const f=evidenceFeatures(q,ix,i),t=ix.passages[i].text;
+  const cov=Math.max(f.zh,f.en);
+  const cov2=Math.max(cov,unionCoverage(q,ix,i,partner)??cov);
+  return {...f,cov,cov2,lexical:lexicalSimilarity(element,t),concept:technicalConceptScore(element,t)};
+}
+function rankPassagesQuick(q,ix){
+  return ix.passages.map((p,i)=>{const f=evidenceFeatures(q,ix,i);return {i,f,q:Math.max(f.zh,f.en)+0.1*(f.zh+f.en)+0.05*f.zh1};}).sort((a,b)=>b.q-a.q);
+}
+function precedentProbability(f){
+  if(_PM)return _PM.score(f);
+  return clamp(0.6*Math.max(f.zh,f.en)+0.2*f.lexical+0.2*f.concept);
+}
+async function bestEvidence(element,citation){
+  const ix=citationIndex(citation);
+  if(!ix.N){
     const ev=await elementEvidenceScore(element,String(citation).slice(0,1200));
     return {...ev,evidence:String(citation).slice(0,1200),top3:[],queries:[element]};
   }
-
-  const queries=buildQueryExpansions(element);
-
-  // Stage 1: sparse ranking using original + synonym-expanded queries.
-  const sparseRank=passages.map((p,i)=>({
-    key:String(i),idx:i,text:p.text,kind:p.kind,
-    sparse:sparseScoreQuerySet(queries,p.text)
-  })).sort((a,b)=>b.sparse-a.sparse);
-
-  // Keep a broad sparse pool so dense retrieval can recover lexical misses.
-  const sparsePool=sparseRank.slice(0,48);
-
-  // Stage 2: dense score the sparse pool using all query expansions.
-  const denseScores=await denseScoreQuerySet(queries,sparsePool);
-  const denseRank=sparsePool.map((p,i)=>({...p,dense:denseScores[i]}))
-    .sort((a,b)=>b.dense-a.dense);
-
-  // Stage 3: RRF between sparse and dense ranks.
-  const k=Math.max(10,Math.min(120,Number(document.getElementById('rrfK')?.value||60)));
-  const rrf=reciprocalRankFusion([sparsePool,denseRank],k);
-  const fused=sparsePool.map(p=>({...p,rrf:rrf.get(p.key)||0}))
-    .sort((a,b)=>b.rrf-a.rrf)
-    .slice(0,24);
-
-  // Final passage-local scoring on fused evidence contexts.
-  const ranked=[];
-  for(const p of fused){
-    // Find dense score already computed for this passage.
-    const dense=(denseRank.find(x=>x.key===p.key)?.dense)||0;
-    const lexical=lexicalSimilarity(element,p.text);
-    const concept=technicalConceptScore(element,p.text);
-    // semantic channel is dense when available, fallback otherwise
-    const semantic=dense||semanticFallbackScore(element,p.text);
-    const score=clamp(0.60*semantic+0.20*lexical+0.20*concept);
-    ranked.push({
-      score,semantic,lexical,concept,
-      sparse:p.sparse,rrf:p.rrf,
-      semantic_source:_semanticLastSource,
-      text:p.text,kind:p.kind
-    });
+  const q=elementQuery(element);
+  const pool=rankPassagesQuick(q,ix).slice(0,24);
+  let dense=null;
+  if(semanticEndpoint()){
+    const ds=await denseScoreQuerySet([element],pool.map(x=>ix.passages[x.i]));
+    if(_semanticLastSource==='embedding')dense=ds;
   }
-
-  ranked.sort((a,b)=>b.score-a.score);
-  const best=ranked[0]||{score:0,semantic:0,lexical:0,concept:0,semantic_source:_semanticLastSource,text:'',kind:''};
-  return {...best,evidence:best.text,top3:ranked.slice(0,3),queries};
+  const ranked=pool.map((x,k)=>{
+    const p=ix.passages[x.i];
+    const partner=pool[0].i===x.i?(pool[1]?.i):pool[0].i;
+    const f={...passageEvidenceFeatures(element,q,ix,x.i,partner),dense:dense?dense[k]:null};
+    const prob=clamp(precedentProbability(f));
+    const score=_PM&&_PM.toElementScore?clamp(_PM.toElementScore(prob)/100):prob;
+    return {score,probability:prob,semantic:dense?dense[k]:f.cov,lexical:f.lexical,concept:f.concept,
+      zh_coverage:f.zh,en_coverage:f.en,sparse:x.q,semantic_source:dense?'embedding':'fallback',text:p.text,kind:p.kind,features:f};
+  }).sort((a,b)=>b.score-a.score);
+  const best=ranked[0];
+  return {...best,evidence:best.text,top3:ranked.slice(0,3),queries:[element]};
+}
+// ═══════════════════════════════════════
+// v4.4 請求項摘要 ＋ 摘要向量批次比對 ＋ 分數原因
+// 摘要：規則式（不呼叫模型）把獨立項濃縮成「標的：特徵1；特徵2；…」。
+// 向量：接上語意模型時用嵌入向量餘弦；未接時用本機詞向量（繁簡/兩岸統一後的中文二字詞＋中譯英術語，TF-IDF）餘弦。
+// 每篇引證先以摘要挑出最相關的 6 段，再與摘要比餘弦，避免全文長度稀釋分數。
+// ═══════════════════════════════════════
+const SUMMARY_LEAD_RE=/^(?:[；;，,、：:\s]|以及|及|且|並且|並|而|其中|其特徵在於|特徵在於|包括|包含|具有|該等|該|所述|此|一種|一個|一)+/;
+// 從 PDF／公報複製的請求項常有硬換行（字被切成兩行），也夾著頁碼頁尾：先接回，避免一個特徵被拆成兩半。
+function normalizeClaimInput(text=''){
+  return String(text).replace(/\r/g,'')
+    .replace(/第\s*\d+\s*頁[，,]?\s*共\s*\d+\s*頁[^\n]*/g,'')
+    .replace(/\n(?!\s*(?:[【\[]\s*請求項|請求項\s*\d|\d+\s*[.．、]\s|(?:What is claimed|Claims?)\b))\s*/g,'')
+    .replace(/[ \t]{2,}/g,' ').trim();
+}
+function compressClaimElement(s,max=60){
+  let t=String(s||'').replace(/[（(]\s*\d+[a-zA-Z]?\s*[）)]/g,'').replace(/\s+/g,'');
+  t=t.replace(/^[【\[]?請求項\d+[】\]]?/,'');
+  const pre=t.slice(0,80).search(/(?:其?包括|其?包含|包括有|comprising)[：:]/);if(pre>=0)t=t.slice(pre).replace(/^(?:其?包括|其?包含|包括有|comprising)[：:]/,'');
+  t=t.replace(/操作性地|可操作地|經組態以|被配置為|被配置以|配置以|用以|係/g,'').replace(/其中[，,]?/g,'').replace(/可執行/g,'執行');
+  t=t.replace(SUMMARY_LEAD_RE,'').replace(/(?:該|所述)(?=[一-鿿A-Za-z])/g,'').replace(/[。．.；;，,]+$/,'');
+  if(t.length>max){const cut=t.slice(0,max),k=Math.max(cut.lastIndexOf('，'),cut.lastIndexOf(','));t=(k>24?cut.slice(0,k):cut)+'…';}
+  return t;
+}
+function buildClaimSummary(text=''){
+  text=normalizeClaimInput(text);
+  const profiles=buildClaimProfiles(text);
+  const p=profiles[0]||{claim_number:'1',claim_text:text,elements:splitClaimElements(text)};
+  const ct=String(p.claim_text||text).replace(/^\s*[【\[]?\s*請求項\s*\d+\s*[】\]]?\s*/,'').trim();
+  const m=ct.match(/^\s*一種([^，,：:；;]{2,40}?)[，,：:\s]*(?:其?包括|其?包含|包括有|具有|係包含|，|：)/);
+  const subject=(m?m[1]:'').trim();
+  const points=(p.elements&&p.elements.length?p.elements:[ct]).map(e=>compressClaimElement(e)).filter(x=>x.length>=4&&x!==subject).slice(0,12);
+  const others=profiles.slice(1).map(q=>{const mm=String(q.claim_text).match(/一種([^，,：:；;]{2,30})/);return mm?`請求項${q.claim_number}：${mm[1]}`:null;}).filter(Boolean);
+  const full=(p.elements&&p.elements.length?p.elements:[ct]).map(e=>compressClaimElement(e,Infinity)).filter(x=>x.length>=4&&x!==subject);
+  return {subject,points,claim_number:p.claim_number||'1',other_independents:others,zh:(subject?subject+'：':'')+points.join('；'),zh_full:(subject?subject+'：':'')+full.join('；')};
+}
+function termVector(text){
+  const v=new Map(),add=k=>v.set(k,(v.get(k)||0)+1);
+  for(const r of (zhCanon(String(text)).match(/[一-鿿]+/g)||[]))for(let i=0;i<r.length-1;i++){const g=r.slice(i,i+2);if(!ZH_STOP_GRAMS.has(g))add('z:'+g);}
+  for(const w of (normTxt(text).match(/[a-z][a-z0-9]{2,}/g)||[]))if(!EN_STOP_V42.has(w))add('e:'+enStem(w));
+  return v;
+}
+function summaryRepresentative(summary,citation,k=6){
+  const ix=citationIndex(citation);
+  if(!ix.N)return String(citation).slice(0,2000);
+  const q=elementQuery(summary.zh_full||summary.zh);
+  return rankPassagesQuick(q,ix).slice(0,k).map(x=>ix.passages[x.i].text).join('\n');
+}
+async function summaryVectorScores(summary,citationTexts){
+  const reps=citationTexts.map(t=>summaryRepresentative(summary,t));
+  if(semanticEndpoint()){
+    try{
+      const vecs=await fetchEmbeddings([summary.zh_full||summary.zh,...reps]);
+      return reps.map((rep,i)=>({score:+(Math.max(0,cosineVector(vecs[0],vecs[i+1]))*100).toFixed(1),source:'embedding',representative:rep}));
+    }catch(e){/* 模型失敗時退回本機詞向量 */}
+  }
+  // 本機 TF-IDF：IDF 取自本批全部引證的段落，單篇比對時取自該篇段落
+  const df=new Map();let N=0;
+  for(const t of citationTexts){const ix=citationIndex(t);for(const p of ix.passages){N++;for(const k of termVector(p.text).keys())df.set(k,(df.get(k)||0)+1);}}
+  const weigh=v=>{const o=new Map();for(const [k,tf] of v)o.set(k,(1+Math.log(tf))*Math.log((N+1)/((df.get(k)||0)+0.5)));return o;};
+  const cos=(a,b)=>{let d=0,na=0,nb=0;for(const [k,x] of a){na+=x*x;const y=b.get(k);if(y)d+=x*y;}for(const y of b.values())nb+=y*y;return na&&nb?d/Math.sqrt(na*nb):0;};
+  const q=weigh(termVector(summary.zh_full||summary.zh));
+  return reps.map(rep=>({score:+(cos(q,weigh(termVector(rep)))*100).toFixed(1),source:'local',representative:rep}));
+}
+const CAP_REASON_ZH={
+  TWO_OR_MORE_CORE_ELEMENTS_MISSING:'兩個以上核心特徵在引證找不到對應，分數封頂 55',
+  ONE_CORE_ELEMENT_MISSING:'一個核心特徵在引證找不到對應，分數封頂 69',
+  TECHNICAL_CONFLICT:'偵測到技術方向或作用對象衝突，分數封頂 49',
+  SAME_DOMAIN_OR_PURPOSE_ONLY:'只有領域或目的相同，分數封頂 35',
+  CORE_GAP_REQUIRES_INFERENCE_OR_COMBINATION:'核心差異需靠推論或結合其他引證，直接相似度封頂 65'
+};
+function buildScoreReasons(r){
+  const els=(r.elements||r.element_matches||[]).map(e=>({text:compressClaimElement(e.text)||e.text,evidence:e.evidence||'',s:Number(e.prompt_score??(e.score*100))||0}));
+  const out=[],clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s;};
+  const xs=r.examiner_scale;
+  if(xs)out.push({kind:'verdict',text:`預測：${xs.label}（審查官尺度 ${xs.score} 分，區間 ${xs.band}）`});
+  if(els.length){
+    const found=els.filter(e=>e.s>=45).length,strong=els.filter(e=>e.s>=70).length;
+    out.push({kind:'coverage',text:`${els.length} 個技術特徵中，${found} 個在引證找到對應，其中 ${strong} 個為強對應（≥70 分）`});
+    const best=[...els].sort((a,b)=>b.s-a.s)[0];
+    if(best&&best.s>=45)out.push({kind:'match',text:`最強對應：「${clip(best.text,26)}」↔ 引證「${clip(best.evidence,40)}」（${best.s.toFixed(0)} 分）`});
+    for(const e of els.filter(e=>e.s<45).sort((a,b)=>a.s-b.s).slice(0,2))out.push({kind:'missing',text:`找不到：「${clip(e.text,30)}」（最佳段落僅 ${e.s.toFixed(0)} 分）`});
+  }
+  for(const c of (r.prompt_policy?.cap_reasons||[]))if(r.prompt_policy.hard_cap===c.cap)out.push({kind:'cap',text:CAP_REASON_ZH[c.id]||`${c.id}，封頂 ${c.cap}`});
+  const pen=(r.prompt_policy?.penalties||[]).find(p=>p.id==='WEAK_NONCORE_ELEMENTS');
+  if(pen)out.push({kind:'penalty',text:`${pen.count} 個特徵僅弱對應（45–69 分），扣 ${pen.amount} 分`});
+  if(r.summary_vector)out.push({kind:'vector',text:`請求項摘要與引證的向量餘弦相似度 ${r.summary_vector.score}%（${r.summary_vector.source==='embedding'?'語意模型':'本機詞向量'}）`});
+  const evid=els.map(e=>e.evidence).join('');
+  if(r.semantic_source!=='embedding'&&evid&&!/[一-鿿]/.test(evid))out.push({kind:'note',text:'引證為外文且未接語意模型，分數可能偏低'});
+  return out;
+}
+function renderReasonsHtml(list,limit=99){
+  const icon={verdict:'◆',coverage:'●',match:'✓',missing:'✕',cap:'▲',penalty:'−',vector:'≈',note:'!'};
+  return list.slice(0,limit).map(x=>`<div class="reason ${x.kind}"><span class="ri">${icon[x.kind]||'•'}</span><span>${esc(x.text)}</span></div>`).join('');
 }
 async function evaluateElements(claim,citation){
   const els=splitClaimElements(claim);
@@ -1373,7 +1562,10 @@ async function evaluatePair(claim,citation){
   const processKeys=new Set(['steps','process_flow','relative_position','sequence','relevance']);
   let processWeighted=0,processWeight=0;
   ATTRS.forEach((a,i)=>{if(processKeys.has(a.key)){processWeighted+=(struct.sims[i]||0)*a.weight;processWeight+=a.weight;}});
-  const processScore=processWeight?processWeighted/processWeight*100:0;
+  const structureProcessScore=processWeight?processWeighted/processWeight*100:0; // v4.1 8D 流程分數：僅保留顯示與稽核
+  // v4.2 流程完整性＝請求項各要件（步驟）在引證中找得到（要件分數 ≥45）的比例。
+  // 判例留一案驗證：8D 字面流程分數無法區分正確引證（加入反而使排名變差），改用完整性。
+  const processScore=policyElementScores.length?policyElementScores.filter(x=>x>=45).length/policyElementScores.length*100:0;
   const directRuleTriggeredCount=(v4Shadow?.triggered_rules||[]).filter(x=>x.channel!=='obviousness_only').length;
   const promptPolicy=(typeof window!=='undefined'&&window.PromptScreeningPolicy)
     ? window.PromptScreeningPolicy.score({
@@ -1411,8 +1603,10 @@ async function evaluatePair(claim,citation){
     process_score:+processScore.toFixed(1),
     sims:struct.sims,
     focused_citation:focusedCitation,
+    structure_process_score:+structureProcessScore.toFixed(1),
     feature_vector:{...features,prompt_component:+componentScore.toFixed(1),prompt_process:+processScore.toFixed(1),prompt_cap:promptPolicy.hard_cap,prompt_penalty:promptPolicy.penalty_total},
     prompt_policy:promptPolicy,
+    examiner_scale:(typeof window!=='undefined'&&window.ExaminerScale)?window.ExaminerScale.score(policyElementScores):null,
     v4_shadow:v4Shadow,
     gate,
     tier:promptPolicy.tier
@@ -1435,16 +1629,25 @@ function recordAudit(pid,claim,citation,r,mode='single'){
   });auditSave(a);renderAudit();
 }
 async function runCompare(){
-  const claim=document.getElementById('claimTxt').value.trim(),cit=document.getElementById('citTxt').value.trim();
+  const claim=normalizeClaimInput(document.getElementById('claimTxt').value.trim()),cit=document.getElementById('citTxt').value.trim();
   if(!claim||!cit){toast('請填入請求項與引證內容',true);return;}
   const pid=CaseIdentity.pairId(claim,cit),cl='獨立項';
   const btn=document.getElementById('runBtn');btn.disabled=true;showLoad(true);step('拆解 Claim elements...',25);await sleep(40);
   step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
   step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
-  renderScoreV35(r,pid,cl);renderSXU(r);
+  try{const summary=buildClaimSummary(claim);r.claim_summary=summary;r.summary_vector=(await summaryVectorScores(summary,[cit]))[0];}catch(e){console.warn('summary vector',e);}
+  renderScoreV35(r,pid,cl);renderSXU(r);renderScoreReasons(r);
+  if(r.examiner_scale)document.getElementById('tierLine').textContent+=` · 審查官尺度 ${r.examiner_scale.score}（${r.examiner_scale.label}）`;
   document.getElementById('tierLine').textContent+=` · 計算 ${_ms} ms · 語意比對：${r.semantic_source&&r.semantic_source!=='fallback'?'模型':'規則（未呼叫模型）'}`;
   autoSave(pid,r);recordAudit(pid,claim,cit,r,'single');
   _hist.unshift({pid,score:r.final_score,tier:r.tier});if(_hist.length>20)_hist.pop();renderHist();
+}
+function renderScoreReasons(r){
+  const box=document.getElementById('scoreReasons');if(box)box.innerHTML='<div class="rs-title">分數原因</div>'+renderReasonsHtml(buildScoreReasons(r));
+  const ex=document.getElementById('examChip');
+  if(ex){if(r.examiner_scale){ex.style.display='';ex.innerHTML=`<b>${r.examiner_scale.score}</b>審查官尺度 · ${esc(r.examiner_scale.label)}`;}else ex.style.display='none';}
+  const sb=document.getElementById('claimSummaryBox');
+  if(sb)sb.innerHTML=r.claim_summary?`<div class="rs-title">請求項摘要（用於向量比對）</div>${esc(r.claim_summary.zh)}${r.claim_summary.other_independents.length?'<br><span style="color:var(--mt)">其他獨立項：'+esc(r.claim_summary.other_independents.join('；'))+'</span>':''}`:'';
 }
 function renderScoreV35(r,pid,cl){
   document.getElementById('scoreCard').classList.add('vis');const big=document.getElementById('scoreBig');big.textContent=r.final_score;big.className='score-big '+r.tier;
@@ -1460,10 +1663,12 @@ Legacy v3.10 Score = ${r.legacy_score}
 Element Average = ${r.element_avg}%
 Weakest Element = ${r.element_min}%
 Coverage = ${r.coverage}%
-Process Completeness = ${r.process_score}%
+Process Completeness = ${r.process_score}% (要件在引證中找得到的比例)
+8D Structure (legacy, audit only) = ${r.structure_process_score??'-'}%
 Semantic Consistency = ${r.semantic_consistency}% (${r.semantic_source})
-Retrieval = Query Expansion + Sparse/Dense RRF
+Element evidence = 判例訓練模型 ${(typeof window!=='undefined'&&window.PrecedentModel?.version)||'-'}（繁簡/兩岸用語正規化＋判例詞庫）
 Prompt formula = min(hard cap, 0.5*component + 0.5*process - penalties)
+Examiner scale = ${r.examiner_scale?r.examiner_scale.score+' · '+r.examiner_scale.label+'（'+r.examiner_scale.band+'；缺失要件 '+r.examiner_scale.missing+'）':'-'}
 Hard cap = ${r.prompt_policy?.hard_cap??100}
 Penalty = ${r.prompt_policy?.penalty_total??0}
 Below 70 = summary-only; 70-84 = medium; 85+ = high.
@@ -1819,7 +2024,8 @@ async function scoreOneClaimProfile(profile,citationText){
     })),
     element_matches:r.elements,
     feature_vector:r.feature_vector,
-    prompt_policy:r.prompt_policy
+    prompt_policy:r.prompt_policy,
+    examiner_scale:r.examiner_scale
   };
 }
 async function runScreeningEvaluation(claimText,citationText){
@@ -1847,6 +2053,7 @@ async function runScreeningEvaluation(claimText,citationText){
     evidence_snippets:best.evidence,
     feature_vector:best.feature_vector,
     prompt_policy:best.prompt_policy,
+    examiner_scale:best.examiner_scale||null,
     claim_results
   };
 }
@@ -1863,7 +2070,7 @@ function recordScreeningAudit(pid,claim,citation,r,format){
   auditSave(a);renderAudit();
 }
 async function runMulti(){
-  const claim=document.getElementById('mClaim').value.trim(),raw=document.getElementById('mCits').value.trim();
+  const claim=normalizeClaimInput(document.getElementById('mClaim').value.trim()),raw=document.getElementById('mCits').value.trim();
   if(!claim||!raw){toast('請填寫請求項與引證清單',true);return;}
   const parsed=parseBatchCitationsDetailed(raw),citations=parsed.citations;
   if(!citations.length){toast('未能解析有效引證',true);return;}
@@ -1872,20 +2079,38 @@ async function runMulti(){
   toast(`Prompt-aligned v4.1：${parsed.format} ${citations.length} 筆｜獨立項 ${profiles.map(p=>p.claim_number).join(', ')}`);
   const btn=document.getElementById('mBtn');btn.disabled=true;showLoad(true);const out=[];
   try{
+    const summary=buildClaimSummary(claim);
+    step(`請求項摘要 → 與 ${citations.length} 篇引證批次比對向量`,5);await sleep(12);
+    let vec=[];try{vec=await summaryVectorScores(summary,citations.map(c=>c.citation_text));}catch(e){console.warn('summary vector',e);}
     for(let i=0;i<citations.length;i++){
       const c=citations[i];
       step(`[${i+1}/${citations.length}] Passage retrieval · ${c.citation_id}`,8+Math.round((i/citations.length)*86));
       await sleep(12);
       const r=await runScreeningEvaluation(claim,c.citation_text);
-      out.push({...r,citation_id:c.citation_id,citation_text:c.citation_text,metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0});
+      out.push({...r,claim_summary:summary,summary_vector:vec[i]||null,citation_id:c.citation_id,citation_text:c.citation_text,metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0});
       recordScreeningAudit(c.citation_id,claim,c.citation_text,r,parsed.format);
     }
-    out.sort((a,b)=>b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
+    fuseBatchRanking(out);
     renderMultiRows(out);document.getElementById('auditPanel').classList.add('vis');
   }finally{showLoad(false);btn.disabled=false;}
 }
 function renderMetric(k,v,color='var(--tx)'){
   return `<div class="screen-metric"><div class="k">${k}</div><div class="v" style="color:${color}">${v}</div></div>`;
+}
+// 批次排序＝相似度分數／100 ＋ 0.5 ×（摘要向量在本批內的 min-max 正規化）。
+// 判例留一案（106 件，每件 31 篇候選）：引證1 排第一 54→74 件、前三 80→94 件；只改排序，不改各篇顯示的分數。
+const BATCH_VECTOR_WEIGHT=0.5;
+function fuseBatchRanking(out){
+  const vs=out.map(r=>r.summary_vector?.score).filter(Number.isFinite);
+  const lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):0;
+  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/(hi-lo):0;r.rank_score=+(r.final_score/100+BATCH_VECTOR_WEIGHT*r.vector_norm).toFixed(4);}
+  [...out].sort((a,b)=>(b.summary_vector?.score||0)-(a.summary_vector?.score||0)).forEach((r,i)=>r.vector_rank=i+1);
+  out.sort((a,b)=>b.rank_score-a.rank_score||b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
+  return out;
+}
+function batchReasons(r){
+  const best=(r.claim_results||[])[0]||{};
+  return buildScoreReasons({elements:best.element_matches||[],prompt_policy:best.prompt_policy||r.prompt_policy,examiner_scale:best.examiner_scale||r.examiner_scale,summary_vector:r.summary_vector,semantic_source:r.semantic_source});
 }
 function renderMultiRows(results){
   const top=results[0],topEl=document.getElementById('batchTop');
@@ -1896,10 +2121,17 @@ function renderMultiRows(results){
       <div class="card-hd" style="background:rgba(52,211,153,.07)">
         <span class="step-num g">★</span>
         <span class="card-title">最接近引證：${esc(top.citation_id)}</span>
+        <span class="claim-chip" title="排序＝相似度分數＋摘要向量（批次內正規化）">排序依分數＋摘要向量</span>
         <span class="claim-chip">Best Claim ${esc(top.best_claim)}</span>
-        <span class="card-sub">Prompt score ${top.final_score} · Independent ${top.independent_score} · Weakest ${top.element_min}%</span>
+        <span class="card-sub">Prompt score ${top.final_score} · 審查官尺度 ${top.examiner_scale?top.examiner_scale.score+'（'+esc(top.examiner_scale.label)+'）':'-'} · Independent ${top.independent_score} · Weakest ${top.element_min}%</span>
       </div>
       <div class="card-body">
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:10px;">
+          <div class="score-big ${top.tier}" style="font-size:84px">${top.final_score}</div>
+          ${top.examiner_scale?`<div class="exam-chip"><b>${top.examiner_scale.score}</b>審查官尺度 · ${esc(top.examiner_scale.label)}</div>`:''}
+        </div>
+        <div class="score-reasons" style="padding:.4rem 0 .8rem;border-bottom:none"><div class="rs-title">分數原因</div>${renderReasonsHtml(batchReasons(top))}</div>
+        ${top.claim_summary?`<div class="claim-summary" style="padding:.4rem 0 .8rem;border-bottom:none"><div class="rs-title">請求項摘要（已與 ${results.length} 篇引證批次比對向量）</div>${esc(top.claim_summary.zh)}</div>`:''}
         <div class="screen-note">Prompt 對齊：獨立項 75% + 相關附屬項 25%；核心要件缺失、衝突或進步性橋接會啟動 hard cap，附屬項不得突破獨立項上限。</div>
         <div class="screen-grid">
           ${renderMetric('Element Avg',top.element_avg)}
@@ -1920,7 +2152,10 @@ function renderMultiRows(results){
       <span class="b-id" title="${esc(r.citation_id)}">${esc(r.citation_id)}</span>
       <span class="b-prev">
         <span title="${esc(r.citation_text)}">${esc(r.citation_text)}</span>
+        <span class="b-reasons">${renderReasonsHtml(batchReasons(r).filter(x=>x.kind!=='vector'),3)}</span>
         <span class="batch-detail">
+          <span>${r.summary_vector?'摘要向量 '+r.summary_vector.score+'%（第 '+r.vector_rank+' 名）':'摘要向量 -'}</span>
+          ${r.examiner_scale?`<span>審查官尺度 ${r.examiner_scale.score}</span>`:''}
           <span>Claim ${esc(r.best_claim)}</span>
           <span>Avg ${r.element_avg}</span>
           <span>Semantic ${r.semantic}</span>

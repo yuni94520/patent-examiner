@@ -1,0 +1,4 @@
+date: 2026-12-15
+source_sha: c2fc31b490b8a49574663b5f5492eb7d7a052c03
+files: index.html
+reason: 分數放大＋原因說明、請求項摘要＋摘要向量批次比對（UI 與新功能）；改版前備份
