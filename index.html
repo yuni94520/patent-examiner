@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>專利相似度比對 v3.10.0</title>
+<title>專利相似度比對 v4.5</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#04060a">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -600,6 +600,9 @@ details.records .db-panel{margin:0 0 1rem;}
 .lex-note b{color:var(--a3);font-weight:500;}
 @media(max-width:820px){.hdr-btn{padding:5px 8px;font-size:9.5px;letter-spacing:.06em;}.logo-sub{display:none;}}
 
+/* 正式版版本標示 */
+.logo-ver{display:inline-block!important;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--a1);background:rgba(94,234,212,.06);border:1px solid var(--bdm);border-radius:3px;padding:2px 7px;}
+
 </style>
 </head>
 <body>
@@ -610,7 +613,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v3.10.0</span>
+  <span class="logo-ver">v4.5</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -826,7 +829,7 @@ details.records .db-panel{margin:0 0 1rem;}
             <div class="fg"><label>請求項內容</label><textarea id="mClaim" rows="5" placeholder="貼入欲比對之請求項..."></textarea></div>
             <div class="fg"><label>批次引證｜自動辨識 TIPO 清單 / PQAI TSV / 引證1(ID) / D1(ID) / Reference / ===</label>
               <textarea id="mCits" rows="12" placeholder="可直接貼上：&#10;① TIPO 檢索結果（1 / 2 / 3 + 公開號 / 摘要）&#10;② PQAI：Publication Number + Title + Abstract 的 TSV&#10;③ 引證1(US...) / D1(...) / Reference 1(...)&#10;④ === 分隔舊格式"></textarea>
-              <div class="info-box" style="margin-top:2px;">v3.10 批次與單篇共用 Synonym-Aware Hybrid Retrieval；先做詞典/同義詞擴展，再以 Sparse + Dense RRF 取得 evidence，最後進入同一 Multi-feature scoring pipeline。</div><div id="batchParseInfo" style="margin-top:6px;font-family:var(--mono);font-size:9px;color:var(--mt);line-height:1.6;">尚未解析</div>
+              <div class="info-box" style="margin-top:2px;">批次與單篇共用 Synonym-Aware Hybrid Retrieval；先做詞典/同義詞擴展，再以 Sparse + Dense RRF 取得 evidence，最後進入同一 Multi-feature scoring pipeline。</div><div id="batchParseInfo" style="margin-top:6px;font-family:var(--mono);font-size:9px;color:var(--mt);line-height:1.6;">尚未解析</div>
             </div>
             <div class="btn-row">
               <button class="btn-run" id="mBtn" onclick="runMulti()">

@@ -1,0 +1,4 @@
+date: 2026-12-15
+original: index.html, sw.js, icon.svg, manifest.webmanifest
+source_sha: fe9a377deb4b67ff928bf7daa64ff05d40589d57
+reason: 正式推出 v4.5 新 UI：版本標示、鯨魚 App 圖示、離線快取版本
