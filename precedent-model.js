@@ -7,24 +7,24 @@
   'use strict';
   let MODEL={
  "version": "precedent-model-1.1",
- "bias": -2.2006,
+ "bias": -2.5252,
  "weights": {
-  "zh": 1.4967,
-  "zh1": 2.1949,
-  "en": -0.2589,
-  "cov": 0.3875,
-  "cov2": -0.4133,
-  "rel": 0.5663,
-  "lexical": 0.4933,
-  "concept": 1.271
+  "zh": 4.2586,
+  "zh1": 3.6494,
+  "en": -1.3323,
+  "cov": 1.5618,
+  "cov2": -0.1646,
+  "rel": 0.2862,
+  "lexical": 1.2079,
+  "concept": 1.0877
  },
  "cross": {
-  "bias": -2.0553,
+  "bias": -1.5153,
   "weights": {
-   "en": 1.6194,
-   "cov2": 1.4774,
-   "lexical": 0.7554,
-   "concept": 1.9256
+   "en": 1.5544,
+   "cov2": -0.6832,
+   "lexical": 0.8171,
+   "concept": 2.7977
   }
  },
  "dense_blend": {
@@ -32,15 +32,15 @@
   "floor": 0.5
  },
  "score_map": {
-  "missing": 0.45,
-  "present": 0.68,
-  "full": 0.95
+  "missing": 0.53,
+  "present": 0.75,
+  "full": 0.98
  },
  "trained_on": {
-  "precedent_cases": 11,
-  "rows": 820,
-  "positive": 200,
-  "cross_language_rows": 176
+  "precedent_cases": 108,
+  "rows": 7143,
+  "positive": 2142,
+  "cross_language_rows": 2881
  }
 };
   const sig=z=>1/(1+Math.exp(-z));

@@ -26,16 +26,23 @@ def split_items(b):
 def ref_ids(text):
     m=re.findall(r'引證(\d)\s*（\s*([A-Z]{2}[\w/\-\. ]+?)\s*）',text)
     return {k:v for k,v in m}
+def normalize(text):
+    # 舊式意見書常有硬換行、半形標點：先把段內換行接回、統一冒號與逗號
+    t=text.replace('\r','')
+    t=re.sub(r'(已揭[露示])\s*[:：]\s*','\\1：',t)
+    t=re.sub(r'\n(?!\s*(?:\d+\s*[、.．]\s*)?本案請求項\s*\d|\s*[（(][一二三四五六七八九十]+[)）]|\s*檢索式|\s*[A-Za-z茶P]{1,20}[^\n]{0,10}[:：])','',t)
+    return t
 def parse(text,doc):
+    text=normalize(text)
     recs=[];refmap=ref_ids(text)
-    items=re.split(r'\n(?=\d+、本案請求項)',text)
+    items=re.split(r'\n(?=\s*(?:\d+\s*[、.．]\s*)?本案請求項\s*\d+)',text)
     for it in items:
-        m=re.match(r'(\d+)、本案請求項(\d+)',it)
+        m=re.match(r'\s*(?:(\d+)\s*[、.．]\s*)?本案請求項\s*(\d+)',it)
         if not m:continue
         claim=int(m.group(2))
         dep=bool(re.search(r'除請求項\d+之論述外',it[:80]))
         # which reference is cited for each 已揭露 block: nearest preceding 引證N
-        for bm in re.finditer(r'已揭露：「',it):
+        for bm in re.finditer(r'已揭[露示]：\s*「',it):
             st=bm.end()-1; en=balanced(it,st,'「','」')
             if en<0:continue
             pre=it[max(0,bm.start()-120):bm.start()]
@@ -63,24 +70,19 @@ def parse(text,doc):
             for c,b in segs:
                 el=re.sub(r'^[；;，,、\s]+','',c).strip()
                 if len(el)<4:continue
-                if NEG.search(b) and len(b)<60:
+                if (NEG.search(b) and len(b)<60) or re.match(r'\s*引證\s*\d*\s*(?:並?未|沒有)(?:明確)?(?:揭[露示]|記載)',b):
                     recs.append({'doc':doc,'claim':claim,'dependent':dep,'ref':ref,'element':el,'label':0,'passages':[],'fmt':'A'});continue
                 its=[x for x in split_items(b) if len(x['orig'])>=6 and not (NEG.search(x['orig']) and len(x['orig'])<60)]
                 if its:recs.append({'doc':doc,'claim':claim,'dependent':dep,'ref':ref,'element':el,'label':1,'passages':its,'fmt':'A'})
         # undisclosed features stated explicitly
-        for nm in re.finditer(r'(?:雖引證\d未揭露：|未明確記載|未明確揭示本項之|再查本項)「([^」]{6,400})」',it):
+        for nm in re.finditer(r'(?:雖引證\d未揭露：|未明確記載|未明確揭示本項之|再查本項|引證\d未揭[示露]本案之)「([^」]{6,400})」',it):
             rn=re.findall(r'引證(\d)',it[:nm.start()]); ref=rn[-1] if rn else '1'
             recs.append({'doc':doc,'claim':claim,'dependent':dep,'ref':ref,'element':nm.group(1),'label':0,'passages':[],'fmt':'gap'})
     return recs,refmap
 if __name__=='__main__':
     out=[];meta={}
-    files=sorted(glob.glob(sys.argv[1]+'/*.txt')+glob.glob(sys.argv[1]+'/*.docx'))
-    for i,f in enumerate(files):
-        if f.endswith('.docx'):
-            import docx
-            t='\n'.join(p.text for p in docx.Document(f).paragraphs)
-        else:
-            t=open(f,encoding='utf-8-sig').read()
+    for i,f in enumerate(sorted(glob.glob(sys.argv[1]+'/*.txt'))):
+        t=open(f,encoding='utf-8-sig').read()
         doc='D%02d'%(i+1)
         title=re.search(r'本案「([^」]*)」',t); 
         r,refmap=parse(t,doc); out+=r

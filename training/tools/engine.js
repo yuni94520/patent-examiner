@@ -16,7 +16,7 @@ function load(repo){
   };
   ctx.window=ctx;ctx.globalThis=ctx;ctx.self=ctx;
   vm.createContext(ctx);
-  for(const f of ['zh-canon.js','learned-lexicon.js','vocab.js','precedent-model.js','rules/examiner-rules-v4.js','rule-engine-v4.js','prompt-screening-policy.js','case-identity.js','rebuttal-criteria.js','search-formula-check.js']){
+  for(const f of ['zh-canon.js','learned-lexicon.js','vocab.js','precedent-model.js','examiner-scale.js','rules/examiner-rules-v4.js','rule-engine-v4.js','prompt-screening-policy.js','case-identity.js','rebuttal-criteria.js','search-formula-check.js']){
     const p=path.join(repo,f); if(fs.existsSync(p)) vm.runInContext(fs.readFileSync(p,'utf8'),ctx,{filename:f});
     if(f==='learned-lexicon.js'&&ctx.LearnedLexicon&&process.env.PE_EXCLUDE_DOC)ctx.LearnedLexicon.excludePrecedent(process.env.PE_EXCLUDE_DOC);
     if(f==='zh-canon.js'&&ctx.ZhCanon&&process.env.PE_EXCLUDE_DOC)ctx.ZhCanon.excludePrecedent(process.env.PE_EXCLUDE_DOC);
