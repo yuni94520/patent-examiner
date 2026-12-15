@@ -52,9 +52,10 @@ ok('缺標籤會報錯',!SF.validate(good.split('\n').slice(0,3).join('\n')).ok)
 ok('同義詞超過5個會報錯',!SF.validate(good.replace('(排程 OR scheduling)','(a OR b OR c OR d OR e OR f)')).ok);
 
 // 5. 相似度打分程式碼鎖定：與改版前備份逐字相同
-const before=fs.readFileSync(path.join(root,'harness-kit','backups','20261130T0600Z','index.html'),'utf8');
+// 2026-12-15 審查官核可改版（v4.2 判例訓練）：鎖定基準改為 v4.2 快照；再改需另經核可並建立新快照。
+const before=fs.readFileSync(path.join(root,'harness-kit','backups','20261215T0700Z-v4.2','index.html'),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s||'').digest('hex');
-for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','scorePair']){
+for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','scorePair','bestEvidence','normTxt','evidenceFeatures','passageEvidenceFeatures']){
   const a=extractFn(before,fn),b=extractFn(html,fn);
   if(a===null&&b===null)continue;
   ok('打分函式未改動：'+fn,sha(a)===sha(b));

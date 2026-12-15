@@ -1,0 +1,4 @@
+date: 2026-12-15
+source: feat/precedent-trained-similarity（v4.2 判例訓練版）
+purpose: 相似度打分函式鎖定基準。test_app_layer.js 以此檔比對；之後要再改打分函式，須經審查官核可並另建新基準。
+status: 待審查官核可合併
