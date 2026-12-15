@@ -5,7 +5,7 @@ from sklearn.metrics import roc_auc_score
 rows=json.load(open(sys.argv[1]));outdir=sys.argv[2];C=float(sys.argv[3]) if len(sys.argv)>3 else 1
 F_SAME=['zh','zh1','en','cov','cov2','rel','lexical','concept']
 F_CROSS=['en','cov2','lexical','concept']
-SCORE_MAP={'missing':0.45,'present':0.68,'full':0.95}  # LOO: Youden(pos vs other-case refs)=0.455; pos median=0.68
+SCORE_MAP={'missing':0.53,'present':0.75,'full':0.98}  # 109 件留一案：Youden(自身引證 vs 他案引證)=0.535；介於「審查官判未揭露」中位數 0.60 與「已揭露」中位數 0.81 之間取 0.75
 def fit(rs,F):
     m=LogisticRegression(C=C,max_iter=4000,class_weight='balanced')
     m.fit([[r[f] for f in F] for r in rs],[r['label'] for r in rs],sample_weight=[r['w'] for r in rs]);return m

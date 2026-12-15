@@ -45,11 +45,18 @@ const citENother='[0012] The photoresist layer is patterned to form a trench in 
   ok('跨語言：中文請求項對英文正確引證高於無關英文引證',c.final_score>d.final_score+15,`${c.final_score} vs ${d.final_score}`);
   ok('證據段落有選到',/栅极|硅化物/.test(a.elements[0].evidence||''));
 
+  // 審查官尺度
+  const X=require(path.join(root,'examiner-scale.js'));
+  ok('全部要件強揭露→新穎性區間',X.score([90,85,80,95]).outcome==='novelty'&&X.score([90,85,80,95]).score>=85);
+  ok('缺一要件→進步性 76–84',(()=>{const r=X.score([90,80,30,85,75]);return r.outcome==='inventive'&&r.score>=76&&r.score<=84;})());
+  ok('缺兩要件、覆蓋過半→需結合',X.score([90,80,30,20,75,70]).outcome==='combination');
+  ok('多數要件缺失→不足以核駁 <60',X.score([20,30,10,50]).score<60);
+  ok('evaluatePair 回傳審查官尺度',!!a.examiner_scale&&typeof a.examiner_scale.score==='number');
   // 4. 部署清單與離線快取包含新檔
   const wf=fs.readFileSync(path.join(root,'.github','workflows','deploy-pages.yml'),'utf8');
   const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-  for(const f of ['zh-canon.js','learned-lexicon.js','precedent-model.js']){
+  for(const f of ['zh-canon.js','learned-lexicon.js','precedent-model.js','examiner-scale.js']){
     ok('部署會複製 '+f,wf.includes(f));
     ok('離線快取含 '+f,sw.includes(`'${f}'`));
     ok('index.html 載入 '+f,html.includes(`<script src="${f}"></script>`));
@@ -58,7 +65,7 @@ const citENother='[0012] The photoresist layer is patterned to form a trench in 
   ok('新檔在 vocab.js 前後順序正確',html.indexOf('zh-canon.js')<html.indexOf('vocab.js')&&html.indexOf('vocab.js')<html.indexOf('precedent-model.js'));
 
   // 5. 公開檔案不含案號、不含訓練原文
-  const pub=['zh-canon.js','learned-lexicon.js','precedent-model.js',...fs.readdirSync(path.join(root,'training','tools')).filter(f=>/\.(js|py)$/.test(f)).map(f=>path.join('training','tools',f))];
+  const pub=['zh-canon.js','learned-lexicon.js','precedent-model.js','examiner-scale.js',...fs.readdirSync(path.join(root,'training','tools')).filter(f=>/\.(js|py)$/.test(f)).map(f=>path.join('training','tools',f))];
   for(const f of pub){const t=fs.readFileSync(path.join(root,f),'utf8');ok('不含申請案號：'+f,!/\b1[01][0-9]{7}\b/.test(t));}
   const gi=fs.readFileSync(path.join(root,'training','.gitignore'),'utf8');
   ok('訓練資料夾 data/ 不上傳',/^data\/$/m.test(gi));

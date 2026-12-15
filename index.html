@@ -715,6 +715,7 @@ select option{background:var(--s2);}
 <script src="learned-lexicon.js"></script>
 <script src="vocab.js"></script>
 <script src="precedent-model.js"></script>
+<script src="examiner-scale.js"></script>
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="prompt-screening-policy.js"></script>
@@ -1498,6 +1499,7 @@ async function evaluatePair(claim,citation){
     structure_process_score:+structureProcessScore.toFixed(1),
     feature_vector:{...features,prompt_component:+componentScore.toFixed(1),prompt_process:+processScore.toFixed(1),prompt_cap:promptPolicy.hard_cap,prompt_penalty:promptPolicy.penalty_total},
     prompt_policy:promptPolicy,
+    examiner_scale:(typeof window!=='undefined'&&window.ExaminerScale)?window.ExaminerScale.score(policyElementScores):null,
     v4_shadow:v4Shadow,
     gate,
     tier:promptPolicy.tier
@@ -1527,6 +1529,7 @@ async function runCompare(){
   step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
   step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
   renderScoreV35(r,pid,cl);renderSXU(r);
+  if(r.examiner_scale)document.getElementById('tierLine').textContent+=` · 審查官尺度 ${r.examiner_scale.score}（${r.examiner_scale.label}）`;
   document.getElementById('tierLine').textContent+=` · 計算 ${_ms} ms · 語意比對：${r.semantic_source&&r.semantic_source!=='fallback'?'模型':'規則（未呼叫模型）'}`;
   autoSave(pid,r);recordAudit(pid,claim,cit,r,'single');
   _hist.unshift({pid,score:r.final_score,tier:r.tier});if(_hist.length>20)_hist.pop();renderHist();
@@ -1550,6 +1553,7 @@ Process Completeness = ${r.process_score}% (要件在引證中找得到的比例
 Semantic Consistency = ${r.semantic_consistency}% (${r.semantic_source})
 Element evidence = 判例訓練模型 ${(typeof window!=='undefined'&&window.PrecedentModel?.version)||'-'}（繁簡/兩岸用語正規化＋判例詞庫）
 Prompt formula = min(hard cap, 0.5*component + 0.5*process - penalties)
+Examiner scale = ${r.examiner_scale?r.examiner_scale.score+' · '+r.examiner_scale.label+'（'+r.examiner_scale.band+'；缺失要件 '+r.examiner_scale.missing+'）':'-'}
 Hard cap = ${r.prompt_policy?.hard_cap??100}
 Penalty = ${r.prompt_policy?.penalty_total??0}
 Below 70 = summary-only; 70-84 = medium; 85+ = high.
@@ -1905,7 +1909,8 @@ async function scoreOneClaimProfile(profile,citationText){
     })),
     element_matches:r.elements,
     feature_vector:r.feature_vector,
-    prompt_policy:r.prompt_policy
+    prompt_policy:r.prompt_policy,
+    examiner_scale:r.examiner_scale
   };
 }
 async function runScreeningEvaluation(claimText,citationText){
@@ -1933,6 +1938,7 @@ async function runScreeningEvaluation(claimText,citationText){
     evidence_snippets:best.evidence,
     feature_vector:best.feature_vector,
     prompt_policy:best.prompt_policy,
+    examiner_scale:best.examiner_scale||null,
     claim_results
   };
 }
@@ -1983,7 +1989,7 @@ function renderMultiRows(results){
         <span class="step-num g">★</span>
         <span class="card-title">最接近引證：${esc(top.citation_id)}</span>
         <span class="claim-chip">Best Claim ${esc(top.best_claim)}</span>
-        <span class="card-sub">Prompt score ${top.final_score} · Independent ${top.independent_score} · Weakest ${top.element_min}%</span>
+        <span class="card-sub">Prompt score ${top.final_score} · 審查官尺度 ${top.examiner_scale?top.examiner_scale.score+'（'+esc(top.examiner_scale.label)+'）':'-'} · Independent ${top.independent_score} · Weakest ${top.element_min}%</span>
       </div>
       <div class="card-body">
         <div class="screen-note">Prompt 對齊：獨立項 75% + 相關附屬項 25%；核心要件缺失、衝突或進步性橋接會啟動 hard cap，附屬項不得突破獨立項上限。</div>

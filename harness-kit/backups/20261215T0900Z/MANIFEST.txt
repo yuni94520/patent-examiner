@@ -1,0 +1,4 @@
+date: 2026-12-15
+source_sha: d33f0898ad94658cb049b0a2744f30a006a84ddd
+files: index.html, sw.js, deploy-pages.yml, test_app_layer.js, test_precedent_model.js, precedent-model.js, zh-canon.js, learned-lexicon.js
+reason: v4.3 以 109 件判例重訓＋審查官尺度；改版前備份（v4.2）
