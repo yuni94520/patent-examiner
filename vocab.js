@@ -26,6 +26,7 @@ const ENABLED_DOMAINS = {
   telecom:       true,   // 5G / 通訊（2026-11 審查官核可啟用）
   blockchain:    true,   // 區塊鏈（2026-11 審查官核可啟用）
   examiner_general: true, // 跨語言通用詞庫（2026-11 審查官核可）
+  abbr:          false,  // 技術縮寫（v4.5 試驗：未載入詞庫時 Top-1 72→73，但載入詞庫時 Top-3 94→93，未達驗收，先關閉）
 };
 
 // ═══ 中譯英對照 ═══════════════════════════════════════════
@@ -140,6 +141,77 @@ const ZH_EN_STRUCTURAL = [
 ];
 
 // CJK 清除（必須永遠放在 ZH_EN 最後一項）
+// ═══ 2026-12 審查官核可：技術英文縮寫（中文全名 → 英文全名＋縮寫），讓中文請求項對上英文引證的縮寫（v4.5）═══
+const ZH_EN_ABBR = [
+  [/相位內插器/g,"phase interpolator PI"],
+  [/相位插值器/g,"phase interpolator PI"],
+  [/時脈與資料回復/g,"clock data recovery CDR"],
+  [/同步訊號區塊/g,"synchronization signal block SSB"],
+  [/正交分頻多工/g,"orthogonal frequency division multiplexing OFDM"],
+  [/類比數位轉換器/g,"analog to digital converter ADC"],
+  [/數位類比轉換器/g,"digital to analog converter DAC"],
+  [/接觸蝕刻停止層/g,"contact etch stop layer CESL"],
+  [/目標喚醒時間/g,"target wake time TWT"],
+  [/互斥或/g,"exclusive or XOR"],
+  [/反及閘/g,"NAND"],
+  [/反或閘/g,"NOR"],
+  [/先進先出緩衝器/g,"first in first out FIFO buffer"],
+  [/先進先出/g,"first in first out FIFO"],
+  [/全環繞閘極/g,"gate all around GAA"],
+  [/場效電晶體/g,"field effect transistor FET"],
+  [/化學氣相沉積/g,"chemical vapor deposition CVD"],
+  [/物理氣相沉積/g,"physical vapor deposition PVD"],
+  [/原子層沉積/g,"atomic layer deposition ALD"],
+  [/電漿增強原子層沉積/g,"plasma enhanced atomic layer deposition PEALD"],
+  [/查找表/g,"look up table LUT"],
+  [/查表/g,"look up table LUT"],
+  [/轉阻放大器/g,"transimpedance amplifier TIA"],
+  [/多輸入多輸出/g,"multiple input multiple output MIMO"],
+  [/前段製程/g,"front end of line FEOL"],
+  [/中段製程/g,"middle of line MOL"],
+  [/參考訊號接收功率/g,"reference signal received power RSRP"],
+  [/跨鏈路干擾/g,"cross link interference CLI"],
+  [/子頻全雙工/g,"subband full duplex SBFD"],
+  [/連續時間線性等化器/g,"continuous time linear equalizer CTLE"],
+  [/下行控制資訊/g,"downlink control information DCI"],
+  [/高介電金屬閘極/g,"high k metal gate HKMG"],
+  [/化學機械平坦化/g,"chemical mechanical planarization CMP"],
+  [/絕緣體上矽/g,"silicon on insulator SOI"],
+  [/金屬間介電層/g,"intermetal dielectric IMD"],
+  [/虛擬私人網路/g,"virtual private network VPN"],
+  [/混合自動重傳請求/g,"hybrid automatic repeat request HARQ"],
+  [/實體下行控制通道/g,"physical downlink control channel PDCCH"],
+  [/實體下行共享通道/g,"physical downlink shared channel PDSCH"],
+  [/區域網路/g,"local area network LAN"],
+  [/金屬氧化物半導體場效電晶體/g,"metal oxide semiconductor field effect transistor MOSFET"],
+  [/物理不可複製函數/g,"physical unclonable function PUF"],
+  [/確認應答/g,"acknowledgement ACK"],
+  [/不連續接收/g,"discontinuous reception DRX"],
+  [/輕摻雜汲極/g,"lightly doped drain LDD"],
+  [/擴增實境/g,"augmented reality AR"],
+  [/接收訊號強度指標/g,"received signal strength indicator RSSI"],
+  [/實體隨機存取通道/g,"physical random access channel PRACH"],
+  [/系統單晶片/g,"system on chip SoC"],
+  [/預共享金鑰/g,"pre shared key PSK"],
+  [/傳輸控制協定/g,"transmission control protocol TCP"],
+  [/電吸收調變器/g,"electro absorption modulator EAM"],
+  [/前向錯誤更正/g,"forward error correction FEC"],
+  [/最高有效位元/g,"most significant bit MSB"],
+  [/最低有效位元/g,"least significant bit LSB"],
+  [/有機金屬化學氣相沉積/g,"metal organic chemical vapor deposition MOCVD"],
+  [/橫向擴散金屬氧化物半導體/g,"laterally diffused metal oxide semiconductor LDMOS"],
+  [/近場通訊/g,"near field communication NFC"],
+  [/訊噪比/g,"signal to noise ratio SNR"],
+  [/信噪比/g,"signal to noise ratio SNR"],
+  [/頻寬部分/g,"bandwidth part BWP"],
+  [/印刷電路板/g,"printed circuit board PCB"],
+  [/金屬氧化物半導體/g,"metal oxide semiconductor MOS"],
+  [/圖形使用者介面/g,"graphical user interface GUI"],
+  [/軟體定義網路/g,"software defined network SDN"],
+  [/虛擬私有雲/g,"virtual private cloud VPC"],
+  [/進階加密標準/g,"advanced encryption standard AES"],
+  [/晶片上系統/g,"system on chip SoC"],
+];
 const ZH_EN_CATCHALL = [
   [/[\u4e00-\u9fff\uff00-\uffef（）【】、，。：；！？「」]+/g,' '],
 ];
@@ -339,6 +411,7 @@ if (ENABLED_DOMAINS.examiner_memory||ENABLED_DOMAINS.examiner_wireless||ENABLED_
 }
 
 if (ENABLED_DOMAINS.examiner_general) { _zh.push(...ZH_EN_EXAMINER_GENERAL, ...ZH_EN_PROCESS); }
+if (ENABLED_DOMAINS.abbr) { _zh.push(...ZH_EN_ABBR); } // v4.5 技術縮寫（預設關閉）
 _zh.push(...ZH_EN_STRUCTURAL); // 通用結構語言（域內長詞優先於此）
 _zh.push(...ZH_EN_CATCHALL); // CJK 清除永遠最後
 
