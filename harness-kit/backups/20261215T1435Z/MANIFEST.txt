@@ -1,0 +1,4 @@
+date: 2026-12-15
+original: index.html, sw.js
+source_sha: a7dde1fe939a07244513f97bb40f2a3a454d44bf
+reason: 詞庫視窗支援一次選多個檔案（依選取順序 __src 疊加）

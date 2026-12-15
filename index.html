@@ -603,6 +603,11 @@ details.records .db-panel{margin:0 0 1rem;}
 /* 正式版版本標示 */
 .logo-ver{display:inline-block!important;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--a1);background:rgba(94,234,212,.06);border:1px solid var(--bdm);border-radius:3px;padding:2px 7px;}
 
+.lex-files{margin-top:8px;display:flex;flex-direction:column;gap:3px;}
+.lex-files div{display:flex;gap:10px;align-items:center;}
+.lex-files em{margin-left:auto;font-style:normal;color:var(--mt);}
+.lex-pri{color:var(--a1);border:1px solid var(--bdm);padding:0 6px;border-radius:3px;font-size:10px;}
+
 </style>
 </head>
 <body>
@@ -651,9 +656,9 @@ details.records .db-panel{margin:0 0 1rem;}
   <div class="dlg-body">
     <div class="lex-status" id="lexStatus">尚未載入詞庫</div>
     <label class="lex-drop" for="lexFile">
-      <input type="file" id="lexFile" accept=".json,.csv,.tsv,.txt" onchange="loadUserLexicon(this.files[0])" />
-      <span>選擇詞庫檔（JSON／CSV／TSV）</span>
-      <small>JSON 陣列欄位：英文詞彙、英文同義詞、中文詞彙、中文同義詞、主分類</small>
+      <input type="file" id="lexFile" accept=".json,.csv,.tsv,.txt" multiple onchange="loadUserLexicons(this.files)" />
+      <span>選擇詞庫檔（可一次選多個；JSON／CSV／TSV）</span>
+      <small>欄位：中文詞彙、英文詞彙、中文同義詞、英文同義詞、主分類。選多個檔時，先選的優先；同一個中文詞只採用最優先那份的英文</small>
     </label>
     <div class="lex-sample" id="lexSample"></div>
     <p class="lex-note">載入後會接進<b>中譯英比對</b>：請求項與引證中出現的詞，會補進中英對照，打分公式不變。批次比對時，有載入詞庫會改用以判例驗證過的另一組排序權重。詞庫檔只在這台電腦的瀏覽器內讀取，不會上傳、也不會寫進程式庫；重新整理頁面後需要再選一次檔案。</p>
@@ -2870,19 +2875,26 @@ function renderLexicon(){
   if(!L){let last='';try{const m=JSON.parse(localStorage.getItem('userLexiconMeta')||'null');if(m)last=`　上次載入：${esc(m.name)}（${m.count.toLocaleString()} 筆），重新整理後需再選檔`;}catch(e){}
     if(st)st.innerHTML='尚未載入詞庫'+last;if(sm)sm.innerHTML='';if(dot)dot.classList.remove('on');return;}
   const cats=new Set(L.entries.map(e=>lexPick(e,['主分類','category'])).filter(Boolean));
-  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆　${cats.size} 個分類　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-on">已接入中譯英比對（${L.prepared?L.prepared.terms.size.toLocaleString():0} 個中文詞）</span>`;
-  if(sm)sm.innerHTML='<div class="lex-sh">前 5 筆</div>'+L.entries.slice(0,5).map(e=>`<div class="lex-row"><span>${esc(lexPick(e,['中文詞彙','zh','term_zh']))}</span><span>${esc(lexPick(e,['英文詞彙','en','term_en']))}</span><span>${esc(lexPick(e,['中文同義詞','英文同義詞','synonyms']).slice(0,60))}</span></div>`).join('');
+  const fl=(L.files&&L.files.length>1)?'<div class="lex-files">'+L.files.map((f,i)=>`<div><span class="lex-pri">優先 ${i+1}</span>${esc(f.name)}<em>${f.count.toLocaleString()} 筆</em></div>`).join('')+'</div>':'';
+  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆　${cats.size} 個分類　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-on">已接入中譯英比對（${L.prepared?L.prepared.terms.size.toLocaleString():0} 個中文詞）</span>`+fl;
+  if(sm)sm.innerHTML='<div class="lex-sh">前 5 筆</div>'+L.entries.slice(0,5).map(e=>`<div class="lex-row"><span>${esc(lexPick(e,['中文詞彙','zh','term_zh']))}</span><span>${esc(lexPick(e,['英文詞彙','en','term_en']))}</span><span>${esc(lexPick(e,['中文同義詞','zh_synonyms','英文同義詞','synonyms']).slice(0,60))}</span></div>`).join('');
   if(dot)dot.classList.add('on');
 }
-async function loadUserLexicon(file){
-  if(!file)return;
-  try{const text=await file.text();const entries=parseLexiconText(file.name,text);
-    if(!entries.length)throw new Error('沒有讀到任何詞條');
-    window.UserLexicon={name:file.name,bytes:file.size,entries,prepared:prepareUserLexicon(entries),loadedAt:new Date().toISOString()};
-    try{localStorage.setItem('userLexiconMeta',JSON.stringify({name:file.name,count:entries.length,at:window.UserLexicon.loadedAt}));}catch(e){}
-    renderLexicon();toast(`已載入詞庫 ${file.name}：${entries.length.toLocaleString()} 筆，下次比對起接入中譯英比對`);
+async function loadUserLexicons(fileList){
+  const files=[...(fileList||[])];if(!files.length)return;
+  try{
+    const parts=[];
+    for(const f of files){const e=parseLexiconText(f.name,await f.text());if(!e.length)throw new Error(f.name+' 沒有讀到任何詞條');parts.push({name:f.name,bytes:f.size,entries:e});}
+    // 多檔：依選取順序給 __src（0 最優先）；單檔保留檔內原有的 __src
+    if(parts.length>1)parts.forEach((p,i)=>p.entries.forEach(e=>{e.__src=i;}));
+    const entries=parts.flatMap(p=>p.entries);
+    const name=parts.map(p=>p.name).join(' + '),bytes=parts.reduce((n,p)=>n+p.bytes,0);
+    window.UserLexicon={name,bytes,entries,files:parts.map(p=>({name:p.name,bytes:p.bytes,count:p.entries.length})),prepared:prepareUserLexicon(entries),loadedAt:new Date().toISOString()};
+    try{localStorage.setItem('userLexiconMeta',JSON.stringify({name,count:entries.length,at:window.UserLexicon.loadedAt}));}catch(e){}
+    renderLexicon();toast(`已載入詞庫 ${parts.length} 份：${entries.length.toLocaleString()} 筆，下次比對起接入中譯英比對`);
   }catch(e){toast('詞庫讀取失敗：'+e.message,true);}
 }
+async function loadUserLexicon(file){if(file)return loadUserLexicons([file]);}
 function clearUserLexicon(){window.UserLexicon=null;try{localStorage.removeItem('userLexiconMeta');}catch(e){}const f=document.getElementById('lexFile');if(f)f.value='';renderLexicon();}
 try{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',renderLexicon);else renderLexicon();}catch(e){}
 
