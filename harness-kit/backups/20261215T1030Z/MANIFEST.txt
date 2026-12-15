@@ -1,0 +1,5 @@
+date: 2026-12-15
+original: index.html, sw.js
+source_sha: 4cc90a460de9673c98387b4a1d4cd8c851ce420e
+branch_base: feat/precedent-trained-similarity
+reason: 視覺改版（只改呈現）：首屏只留大字相似度分數，屬性與明細收合；不改打分函式與 PromptScreeningPolicy
