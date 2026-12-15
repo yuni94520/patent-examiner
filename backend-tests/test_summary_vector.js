@@ -1,0 +1,36 @@
+// v4.4 請求項摘要、摘要向量批次比對、分數原因、批次排序融合
+const path=require('node:path'),fs=require('node:fs');
+const root=path.join(__dirname,'..');
+let pass=0,fail=0;const ok=(n,v,d='')=>{if(v)pass++;else{fail++;console.error('FAIL '+n+(d?': '+d:''));}};
+const E=require(path.join(root,'training','tools','engine.js')).load(root);
+const claim='【請求項1】一種積體電路裝置，包括：一閘極結構，包括閘極介電層與金屬閘極；一源極/汲極接點，位於源極/汲極上；以及一矽化物層，位於該源極/汲極與該源極/汲極接點之間。【請求項2】如請求項1所述之裝置，其中該閘極結構為環繞式。';
+const own='[0071] 移除虚置栅极结构并置换成功能栅极结构，栅极介电层可包含界面层与高介电常数的介电层，金属栅极形成于栅极介电层上。\n\n[0077] 形成硅化物层248与源极/漏极接点250于源极/漏极接点开口中，硅化物层位于源极/漏极结构与源极/漏极接点之间。';
+const other='[0010] 用户设备接收基站发送的同步信号块，测量参考信号接收功率并进行小区重选。\n\n[0020] 服务器以私钥对交易签名后广播至区块链网络。';
+(async()=>{
+  const s=E.buildClaimSummary(claim);
+  ok('摘要有標的',s.subject==='積體電路裝置',s.subject);
+  ok('摘要不含請求項標頭與一種',!/請求項|一種/.test(s.points.join('')),s.zh);
+  ok('摘要特徵數＝獨立項要件數',s.points.length===3,String(s.points.length));
+  ok('附屬項不進摘要',!s.zh.includes('環繞式'));
+  const v=await E.summaryVectorScores(s,[own,other]);
+  ok('摘要向量：正確引證高於無關引證',v[0].score>v[1].score+10,`${v[0].score} vs ${v[1].score}`);
+  ok('未接模型時用本機詞向量',v[0].source==='local');
+  const r=await E.evaluatePair(claim,own);r.summary_vector=v[0];
+  const rs=E.buildScoreReasons(r);
+  ok('原因第一條是預測核駁類型',rs[0].kind==='verdict'&&/審查官尺度/.test(rs[0].text));
+  ok('原因含特徵覆蓋數',rs.some(x=>x.kind==='coverage'&&/個技術特徵中/.test(x.text)));
+  ok('原因含向量相似度',rs.some(x=>x.kind==='vector'));
+  const r2=await E.evaluatePair(claim,other);const rs2=E.buildScoreReasons(r2);
+  ok('無關引證會列出找不到的特徵',rs2.some(x=>x.kind==='missing'));
+  ok('封頂原因翻成中文',rs2.some(x=>x.kind==='cap'&&/封頂/.test(x.text)));
+  const out=[{final_score:60,summary_vector:{score:10}},{final_score:55,summary_vector:{score:40}},{final_score:20,summary_vector:{score:12}}];
+  E.fuseBatchRanking(out);
+  ok('融合排序：向量明顯較高者可超前',out[0].final_score===55,JSON.stringify(out.map(x=>x.final_score)));
+  ok('融合不改顯示分數',out.map(x=>x.final_score).sort().join()==='20,55,60');
+  ok('向量名次另行標示',out.every(x=>x.vector_rank>=1));
+  const one=[{final_score:40,summary_vector:{score:5}}];E.fuseBatchRanking(one);ok('單篇不出錯',one[0].rank===1&&one[0].vector_norm===0);
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  ok('大字分數 96px',/\.score-big\{[^}]*font-size:96px/.test(html));
+  ok('單篇結果有原因區塊',html.includes('id="scoreReasons"')&&html.includes('id="claimSummaryBox"'));
+  console.log(`RESULT: ${pass} passed, ${fail} failed`);if(fail)process.exit(1);
+})();

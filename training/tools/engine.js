@@ -22,7 +22,7 @@ function load(repo){
     if(f==='zh-canon.js'&&ctx.ZhCanon&&process.env.PE_EXCLUDE_DOC)ctx.ZhCanon.excludePrecedent(process.env.PE_EXCLUDE_DOC);
     if(f==='precedent-model.js'&&ctx.PrecedentModel&&process.env.PE_MODEL_JSON)ctx.PrecedentModel.setModel(JSON.parse(fs.readFileSync(process.env.PE_MODEL_JSON,'utf8')));
   }
-  try{vm.runInContext(inline+'\n;globalThis.__api={'+['elementQuery','passageEvidenceFeatures','rankPassagesQuick','citationIndex','zhGramSet','enTermSet','evidenceFeatures'].map(n=>n+':typeof '+n+'!=="undefined"?'+n+':null').join(',')+',lexicalSimilarity,technicalConceptScore,compute8D,evaluatePair,evaluateElements,bestEvidence,runScreeningEvaluation,splitClaimElements,normTxt,elementEvidenceScore};',ctx,{filename:'inline.js'});}
+  try{vm.runInContext(inline+'\n;globalThis.__api={'+['buildClaimSummary','summaryVectorScores','buildScoreReasons','fuseBatchRanking','compressClaimElement','normalizeClaimInput','elementQuery','passageEvidenceFeatures','rankPassagesQuick','citationIndex','zhGramSet','enTermSet','evidenceFeatures'].map(n=>n+':typeof '+n+'!=="undefined"?'+n+':null').join(',')+',lexicalSimilarity,technicalConceptScore,compute8D,evaluatePair,evaluateElements,bestEvidence,runScreeningEvaluation,splitClaimElements,normTxt,elementEvidenceScore};',ctx,{filename:'inline.js'});}
   catch(e){console.error('inline load error',e.message);throw e;}
   return ctx.__api;
 }
