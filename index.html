@@ -2822,13 +2822,16 @@ if(typeof window!=='undefined'&&typeof requestAnimationFrame==='function'&&typeo
 // 判例留一案（102 件，每件 31 篇候選）：載入國家教育研究院詞庫後 Top-1 69→72（現行權重）、76（P6 權重），見 docs/V4.5-REPORT.md。
 window.UserLexicon=null;let _EXT_LEX_ACTIVE=false;
 function _lexCleanEn(s){s=String(s||'').replace(/\{[^}]*\}/g,'').replace(/[（(][^)）]*[)）]/g,'').trim();const m=s.match(/^([^，,]+)[，,]\s*([^，,]+)$/);if(m)s=m[2].trim()+' '+m[1].trim();return s.replace(/\s+/g,' ').toLowerCase();}
+// 多份詞庫：每筆可帶 __src（載入順序，0 最優先）。同一中文詞只採用最優先那份詞庫的英文，同份內再依票數。
 function prepareUserLexicon(entries){
-  const votes=new Map();
+  const votes=new Map(),srcOf=new Map();
   for(const r of entries){
+    const src=Number.isFinite(+r.__src)?+r.__src:0;
     const en=_lexCleanEn(lexPick(r,['英文詞彙','en','term_en']));if(!en||!/^[a-z0-9][a-z0-9 \-\/.+]*$/.test(en))continue;
     for(const zh of [lexPick(r,['中文詞彙','zh','term_zh']),...lexPick(r,['中文同義詞','zh_synonyms']).split(/[,，;；、]/)]){
       const z=String(zh||'').trim();if(z.length<2||!/^[\u4e00-\u9fff]+$/.test(z))continue;
-      const k=zhCanon(z);if(!votes.has(k))votes.set(k,new Map());const v=votes.get(k);v.set(en,(v.get(en)||0)+1);}
+      const k=zhCanon(z);if(srcOf.has(k)&&srcOf.get(k)<src)continue;if(!srcOf.has(k)||srcOf.get(k)>src){srcOf.set(k,src);votes.set(k,new Map());}
+      const v=votes.get(k);v.set(en,(v.get(en)||0)+1);}
   }
   const terms=new Map(),byHead=new Map();
   for(const [zh,v] of votes){terms.set(zh,[...v].sort((a,b)=>b[1]-a[1]||a[0].length-b[0].length)[0][0]);const h=zh.slice(0,2);if(!byHead.has(h))byHead.set(h,[]);byHead.get(h).push(zh);}
