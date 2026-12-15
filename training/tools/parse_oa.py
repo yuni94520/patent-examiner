@@ -1,4 +1,5 @@
-# Parse TIPO 審查意見書 plain text into element->passage pairs (no case numbers kept in output).
+# Parse TIPO 審查意見書 (.txt / .docx) into element->passage pairs (no case numbers kept in output).
+# 匿名編號由 doc_registry.py 依檔案 sha256 穩定指派（v4.5）。
 import re,json,sys,glob,os,hashlib
 def balanced(s,i,o,c):
     d=0
@@ -79,15 +80,64 @@ def parse(text,doc):
             rn=re.findall(r'引證(\d)',it[:nm.start()]); ref=rn[-1] if rn else '1'
             recs.append({'doc':doc,'claim':claim,'dependent':dep,'ref':ref,'element':nm.group(1),'label':0,'passages':[],'fmt':'gap'})
     return recs,refmap
+PARSER_VERSION='parse_oa-4.5.0'
+# 條列式比對（例：「【特徵】對應於引證1【[0012]】「原文」」）。v4.5 先只解析、標 fmt='L'，
+# 放在 records_list_fmt，不進訓練與評估；是否納入由審查官依 LOFO 結果決定。
+LIST_ITEM=re.compile(r'【([^】]{4,400})】\s*(?:係|即)?\s*(?:對應於|對應至|對應|揭露於|見於)\s*(?:引證\s*(\d))?\s*(?:之)?\s*【([^】]{0,60})】\s*[:：]?\s*「([^」]{6,1200})」')
+def parse_list_format(text,doc):
+    text=text.replace('\r','')
+    items=re.split(r'\n(?=\s*(?:\d+\s*[、.．]\s*)?(?:本案)?請求項\s*\d+)',text)
+    recs=[]
+    for it in items:
+        m=re.match(r'\s*(?:\d+\s*[、.．]\s*)?(?:本案)?請求項\s*(\d+)',it)
+        claim=int(m.group(1)) if m else 1
+        dep=bool(re.search(r'除請求項\d+之論述外|如請求項\d+所述',it[:120]))
+        for lm in LIST_ITEM.finditer(it):
+            el=lm.group(1).strip()
+            if REF_ONLY.match(el):continue
+            ref=lm.group(2)
+            if not ref:
+                rn=re.findall(r'引證(\d)',it[:lm.start()]);ref=rn[-1] if rn else '1'
+            pm=PARA.match(lm.group(3));para=pm.group(1) if pm else lm.group(3).strip()
+            body=lm.group(4).strip();orig,trans=body,''
+            if ' — ' in body:orig,trans=body.split(' — ',1)
+            recs.append({'doc':doc,'claim':claim,'dependent':dep,'ref':ref,'element':el,'label':1,
+                         'passages':[{'para':para,'orig':orig.strip(),'trans':trans.strip()}],'fmt':'L'})
+    return recs
+def read_source(path):
+    if path.lower().endswith('.docx'):
+        import docx  # python-docx
+        d=docx.Document(path)
+        lines=[p.text for p in d.paragraphs]
+        for t in d.tables:
+            for row in t.rows:lines.append('\t'.join(c.text for c in row.cells))
+        return '\n'.join(lines)
+    return open(path,encoding='utf-8-sig').read()
 if __name__=='__main__':
-    out=[];meta={}
-    for i,f in enumerate(sorted(glob.glob(sys.argv[1]+'/*.txt'))):
-        t=open(f,encoding='utf-8-sig').read()
-        doc='D%02d'%(i+1)
-        title=re.search(r'本案「([^」]*)」',t); 
-        r,refmap=parse(t,doc); out+=r
-        meta[doc]={'title':title.group(1) if title else '','refs':refmap,'n':len(r)}
-    json.dump({'meta':meta,'records':out},open(sys.argv[2],'w'),ensure_ascii=False,indent=1)
+    import argparse
+    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+    import doc_registry
+    ap=argparse.ArgumentParser()
+    ap.add_argument('oa_dir');ap.add_argument('out')
+    ap.add_argument('--registry',help='匿名編號對照表（預設：oa_dir 的上一層 doc_registry.csv）')
+    a=ap.parse_args()
+    reg=a.registry or os.path.join(os.path.dirname(os.path.abspath(a.oa_dir)),'doc_registry.csv')
+    files,rep=doc_registry.assign(a.oa_dir,reg)
+    out=[];meta={};listed=[]
+    for doc,f,sha in files:
+        t=read_source(f)
+        title=re.search(r'本案「([^」]*)」',t)
+        r,refmap=parse(t,doc)
+        lr=parse_list_format(t,doc) if not r else []
+        for x in r:x.update(file_sha256=sha,parser_version=PARSER_VERSION)
+        for x in lr:x.update(file_sha256=sha,parser_version=PARSER_VERSION)
+        out+=r;listed+=lr
+        meta[doc]={'title':title.group(1) if title else '','refs':refmap,'n':len(r),'n_list_fmt':len(lr),
+                   'file_sha256':sha,'format':os.path.splitext(f)[1].lstrip('.').lower()}
+    for i,x in enumerate(out):x['seq']=i
+    for i,x in enumerate(listed):x['seq']=len(out)+i
+    json.dump({'meta':meta,'records':out,'records_list_fmt':listed,'parser_version':PARSER_VERSION},open(a.out,'w'),ensure_ascii=False,indent=1)
     pos=[x for x in out if x['label']==1];neg=[x for x in out if x['label']==0]
-    print('docs',len(meta),'pos',len(pos),'neg',len(neg),'fmtB',sum(x['fmt']=='B' for x in out))
+    print('docs',len(meta),'pos',len(pos),'neg',len(neg),'fmtB',sum(x['fmt']=='B' for x in out),'listfmt(未納入)',len(listed))
+    print('registry',reg,'seeded' if rep['seeded'] else '','new',rep['new'],'changed',rep['changed'],'missing',rep['missing'])
     for d,m in meta.items():print(d,m['n'],m['title'][:20],m['refs'])

@@ -1,0 +1,7 @@
+backup: 20261215T1030Z-v4.5-P3
+branch: feat/v4.5-data-quality-fulltext @ bdee49759bed60a57bd370f7d0cb6af2d54b8fc6
+reason: v4.5 P3 全文候選池：eval.js、pairdump.js、vector_eval.js 加 --pool=cited|full
+
+training/tools/eval.js  blob=991736f4ca1bcdcc8061324b5811dd1d5be6d8b7  -> training_tools_eval.js
+training/tools/pairdump.js  blob=54b55ca091870149e7d5d2f9dc7fb0485ee08025  -> training_tools_pairdump.js
+training/tools/vector_eval.js  blob=621272579cd4116682845346f3229b85871adc24  -> training_tools_vector_eval.js

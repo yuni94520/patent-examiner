@@ -1,0 +1,10 @@
+backup: 20261215T1010Z-v4.5-P0
+branch: feat/v4.5-data-quality-fulltext (from feat/precedent-trained-similarity @ 4cc90a460de9673c98387b4a1d4cd8c851ce420e)
+reason: v4.5 P0 資料品質關卡＋解析器修正（審查官 2026-12-15 核可變更清單 F1–F8）
+
+training/tools/parse_oa.py  blob=86134040a27017cf81a44704645f28c3d6c76edf  -> training_tools_parse_oa.py
+training/tools/fit_model.py  blob=908551b3f1da642c835f60bb5477ce738c34750e  -> training_tools_fit_model.py
+training/tools/dump_rows.js  blob=f42b206a450cf7ae01aa2b225aeb74cb3fde109f  -> training_tools_dump_rows.js
+training/retrain.sh  blob=31256e525bbb044f3c3143aeee1b7aab16472218  -> training_retrain.sh
+training/README.md  blob=55afe4842f674a6ad95402b0d5745a7803c0df97  -> training_README.md
+training/.gitignore  blob=cfedd8e10609fd6855d1e4446ba3167975f7ce90  -> training_.gitignore

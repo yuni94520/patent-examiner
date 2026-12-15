@@ -3,3 +3,15 @@ models/
 *.json
 !README.md
 __pycache__/
+# v4.5：以下皆在 data/ 內已被忽略，再明列一次以免日後搬動路徑時外洩
+data/oa/
+data/qa/
+data/audit/
+data/rebuttal/
+data/fulltext/
+data/search_logs/
+data/*.csv
+*.sqlite
+*.sqlite-*
+*.db
+*.npy
