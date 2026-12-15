@@ -87,10 +87,15 @@ lex_js=head+'''// 中譯英補充詞庫：一般術語＋審查官過往意見�
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.LearnedLexicon=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const ZH2EN=%s; // [中文(簡體字形), English, source]
-  let exclude=null;
-  function entries(){return ZH2EN.filter(([,,src])=>!(exclude&&src==='precedent:'+exclude));}
+  let exclude=null,extra=[];
+  function entries(){return ZH2EN.filter(([,,src])=>!(exclude&&src==='precedent:'+exclude)).concat(extra);}
   function excludePrecedent(id){exclude=id||null;}
-  return {version:'learned-lexicon-1.0',entries,excludePrecedent,count:ZH2EN.length};
+  // v4.5 P5 可插拔外部詞庫（例：審查官本機的同義詞庫）。list＝[[中文(簡體字形), English, 來源], ...]；
+  // 已在內建詞庫或判例詞庫的中文詞不覆蓋。只擴充中譯英，不改打分公式。呼叫後主程式需重建正規化快取。
+  function addEntries(list){const have=new Set(ZH2EN.map(x=>x[0]).concat(extra.map(x=>x[0])));let n=0;
+    for(const e of list||[]){if(!Array.isArray(e)||!e[0]||!e[1]||have.has(e[0]))continue;have.add(e[0]);extra.push([String(e[0]),String(e[1]),String(e[2]||'external')]);n++;}return n;}
+  function clearExternal(){extra=[];}
+  return {version:'learned-lexicon-1.1',entries,excludePrecedent,addEntries,clearExternal,count:ZH2EN.length,externalCount:()=>extra.length};
 });
 '''%json.dumps(zh2en,ensure_ascii=False)
 open(os.path.join(outdir,'zh-canon.js'),'w').write(canon_js)
