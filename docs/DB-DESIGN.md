@@ -46,5 +46,6 @@ SQLite 3（WAL、foreign_keys）＋ FTS5。資料庫單檔 `training/data/preced
 - `pair` 兩組部分唯一索引加入 `legacy_seq`（與 `passage_order`）：舊 `precedents.json` 允許同特徵、同引證多筆紀錄。
 - 匯出以 `legacy_seq` 分組，不以內容欄位分組：內容相同的兩筆舊紀錄不會被合併。
 - 同一案號有兩份意見書（各自一個 D 編號）時，第二份的 `app_no` 加上 `#Dxx` 後綴，並在入庫統計列出。
+- `pair.legacy_dependent`：舊解析器對同一請求項號可能給出不同的附屬項旗標，逐筆保留。
 - `patent_case.legacy_title` 保存意見書內案名（本機）。
 - 尚無書目時每案自成一族；匯入 `bib_cache.csv`（優先權資料）後再歸戶。

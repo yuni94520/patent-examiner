@@ -120,8 +120,8 @@ def ingest(a):
                             'INSERT INTO reference_passage(ref_id,source_doc_id,passage_origin,para_no,lang,orig_text,trans_text,bigram_tokens,text_hash) VALUES (?,?,?,?,?,?,?,?,?)',
                             (ref,sd,'oa_excerpt',p.get('para') or '',lang_of(p['orig']),p['orig'],p.get('trans') or '',bigram_tokens(p['orig']+' '+(p.get('trans') or '')),th))
                         cross=int(lang_of(p['orig'])!=lang_of(r['element']))
-                    pr=c.execute('INSERT INTO pair(case_id,element_id,ref_id,passage_id,source_doc_id,ref_label_in_doc,legacy_fmt,legacy_seq,passage_order,is_cross_lingual,pair_origin) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                                 (case_id,el,ref,pid,sd,r['ref'],r['fmt'],r.get('seq'),k,cross,'oa_comparison')).lastrowid
+                    pr=c.execute('INSERT INTO pair(case_id,element_id,ref_id,passage_id,source_doc_id,ref_label_in_doc,legacy_fmt,legacy_seq,legacy_dependent,passage_order,is_cross_lingual,pair_origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                                 (case_id,el,ref,pid,sd,r['ref'],r['fmt'],r.get('seq'),1 if r['dependent'] else 0,k,cross,'oa_comparison')).lastrowid
                     c.execute('INSERT INTO label(pair_id,label_value,source_type,reasoning_type,confidence,suggested_weight,notes) VALUES (?,?,?,?,?,?,?)',
                               (pr,r['label'],'office_action',reasoning,conf,w,'fmt=L 待審查官決定' if r['fmt']=='L' else None))
                     stats['pairs']+=1

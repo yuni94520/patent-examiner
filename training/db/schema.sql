@@ -2,6 +2,7 @@
 -- 與設計文件的差異（為了 P1 等價核對誤差 0，詳見 docs/V4.5-REPORT.md）：
 --   * pair 的兩組部分唯一索引加入 legacy_seq、passage_order：舊 precedents.json 允許同一特徵、同一引證出現多筆紀錄，
 --     不加的話重複紀錄會被擋掉，匯出筆數就對不上。
+--   * pair.legacy_dependent：舊解析器對同一請求項號可能給出不同的「附屬項」旗標（同號出現在兩段論述），逐筆保留。
 --   * patent_case.legacy_title：保存意見書內案名（本機），供匯出 meta 與 TITLE_MISMATCH 稽核。
 --   * 匯出 View 以 legacy_seq 分組（設計文件以內容欄位分組，內容相同的兩筆會被合併）。
 PRAGMA foreign_keys = ON;
@@ -126,6 +127,7 @@ CREATE TABLE IF NOT EXISTS pair (
     ref_label_in_doc TEXT,
     legacy_fmt TEXT,
     legacy_seq INTEGER,
+    legacy_dependent INTEGER CHECK (legacy_dependent IN (0,1) OR legacy_dependent IS NULL),
     passage_order INTEGER NOT NULL DEFAULT 0,
     is_cross_lingual INTEGER NOT NULL CHECK (is_cross_lingual IN (0,1)),
     pair_origin TEXT NOT NULL CHECK (pair_origin IN ('oa_comparison','rebuttal_dispute','no_reason_found_dependent','search_not_selected','same_ipc_other_case')),
@@ -271,7 +273,7 @@ CREATE INDEX IF NOT EXISTS idx_validation_doc_status ON validation_log(source_do
 -- 匯出 View：每筆舊紀錄（legacy_seq）一列，passages 依 passage_order 排列；無段落輸出 []。
 DROP VIEW IF EXISTS v_export_pairs_legacy;
 CREATE VIEW v_export_pairs_legacy AS
-SELECT p.legacy_seq, p.passage_order, pc.legacy_doc_id AS doc, c.claim_no AS claim, c.is_dependent AS dependent,
+SELECT p.legacy_seq, p.passage_order, pc.legacy_doc_id AS doc, c.claim_no AS claim, COALESCE(p.legacy_dependent, c.is_dependent) AS dependent,
        COALESCE(p.ref_label_in_doc, r.ref_code_norm) AS ref, ce.element_text AS element, l.label_value AS label, p.legacy_fmt AS fmt,
        rp.para_no, rp.orig_text, COALESCE(rp.trans_text,'') AS trans_text,
        pf.family_id AS _family_id, pf.split_role AS _split_role, l.confidence AS _confidence, l.suggested_weight AS _weight, l.reasoning_type AS _reasoning_type

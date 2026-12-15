@@ -47,12 +47,17 @@ def assign(oa_dir,registry_path):
         report['seeded']=True
         for i,(f,s) in enumerate([x for x in files if x[0].endswith('.txt')]):
             rows.append({'doc':doc_id(i+1),'file_sha256':s,'file_name':os.path.basename(f)})
-    by_sha={r['file_sha256']:r for r in rows};by_name={r['file_name']:r for r in rows}
+    by_pair={(r['file_name'],r['file_sha256']):r for r in rows}
+    by_sha={}
+    for r in rows:by_sha.setdefault(r['file_sha256'],[]).append(r)
+    by_name={r['file_name']:r for r in rows}
     nxt=max([_num(r['doc']) for r in rows],default=0)+1
     out=[];used=set()
     for f,s in files:
         name=os.path.basename(f)
-        r=by_sha.get(s)
+        # 先比對「檔名＋sha」，再比對 sha（檔案改名），最後比對檔名（內容改過）；內容相同的兩個檔各自保留原編號
+        r=by_pair.get((name,s))
+        if r is None or r['doc'] in used:r=next((x for x in by_sha.get(s,[]) if x['doc'] not in used),None)
         if r is None and name in by_name and by_name[name]['doc'] not in used:
             r=by_name[name];report['changed'].append(r['doc']);r['file_sha256']=s
         if r is None or r['doc'] in used:

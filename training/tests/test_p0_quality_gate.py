@@ -38,6 +38,10 @@ class TestRegistry(Base):
     def test_seed_matches_legacy_sorted_order(self):
         for n in ('3','1','2'):self.put('90000000%s_x.txt'%n,oa('案'+n,'US444444%sB1'%n))
         a=self.run_parse();self.assertEqual([a['meta'][d]['title'] for d in ('D01','D02','D03')],['案1','案2','案3'])
+    def test_identical_files_keep_legacy_order(self):
+        for n in ('1','2','3'):self.put('90000000%s_x.txt'%n,oa('同','US4444441B1') if n!='2' else oa('乙','US4444442B1'))
+        a=self.run_parse();self.assertEqual([a['meta'][d]['title'] for d in ('D01','D02','D03')],['同','乙','同'])
+        b=self.run_parse();self.assertEqual(sorted(b['meta']),['D01','D02','D03'])
     def test_records_have_seq_and_sha(self):
         self.put('900000001_a.txt',oa('甲','US3333333B1'));a=self.run_parse()
         self.assertEqual([r['seq'] for r in a['records']],list(range(len(a['records']))))
