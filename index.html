@@ -711,7 +711,10 @@ select option{background:var(--s2);}
   </div>
 </div>
 
+<script src="zh-canon.js"></script>
+<script src="learned-lexicon.js"></script>
 <script src="vocab.js"></script>
+<script src="precedent-model.js"></script>
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="prompt-screening-policy.js"></script>
@@ -782,7 +785,7 @@ let GOLDEN=[
 // v3.9.0 SEMANTIC EVIDENCE ALIGNMENT · MULTI-FEATURE RAW MODEL
 // Initial raw-model weights are provisional and must later be replaced by validation-trained weights.
 // ═══════════════════════════════════════
-const SCORING_VERSION = (typeof window!=='undefined'&&window.PromptScreeningPolicy?.version)||'v4.1.0-prompt-aligned-screening-unavailable';
+const SCORING_VERSION = ((typeof window!=='undefined'&&window.PromptScreeningPolicy?.version)||'v4.1.0-prompt-aligned-screening-unavailable')+'+'+((typeof window!=='undefined'&&window.PrecedentModel?.version)||'no-precedent-model');
 const RULE_SCORING_VERSION = (typeof window!=='undefined'&&window.RuleEngineV4?.version)||'v4-unavailable';
 // Keep v3.5 storage keys so existing verification/calibration data survives the v3.6 UI/parser upgrade.
 const DB_KEY='pat_sim_v35_db';
@@ -797,11 +800,36 @@ const SYN   = _V ? (_V.SYN||[]) : [];
 const PATS  = _V ? (_V.PATS||{}) : {};
 
 function clamp(v,a=0,b=1){return Math.max(a,Math.min(b,v));}
+// ═══════════════════════════════════════
+// v4.2 中文正規化（繁簡＋兩岸用語）＋判例詞庫
+// 繁體請求項與 CN 簡體引證先統一字形與用語，再做中譯英；vocab.js 的中文 regex 也轉成同一字形。
+// ═══════════════════════════════════════
+const _ZC=(typeof window!=='undefined'&&window.ZhCanon)||null;
+const _LL=(typeof window!=='undefined'&&window.LearnedLexicon)||null;
+function zhCanon(s){return _ZC?_ZC.canon(String(s)):String(s);}
+function _escRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function buildCanonZhEn(){
+  if(!ZH_EN.length)return [];
+  const cjk=re=>(re.source.match(/[一-鿿]/g)||[]).length;
+  const conv=([p,r])=>{try{return [new RegExp(zhCanon(p.source),p.flags),r];}catch{return [p,r];}};
+  const head=ZH_EN.slice(0,1).map(conv),tail=ZH_EN.slice(-1);
+  const mid=ZH_EN.slice(1,-1).map(conv);
+  const learned=(_LL?_LL.entries():[]).map(([zh,en])=>[new RegExp(_escRe(zhCanon(zh)),'g'),en]);
+  const merged=[...learned,...mid].map((x,i)=>[x,i]).sort((a,b)=>cjk(b[0][0])-cjk(a[0][0])||a[1]-b[1]).map(x=>x[0]);
+  return [...head,...merged,...tail];
+}
+let ZH_EN_C=buildCanonZhEn();
+const _NORM_CACHE=new Map();
 function normTxt(text=''){
-  let t=String(text).normalize('NFKC');
-  if(/[\u4e00-\u9fff]/.test(t)) for(const [p,r] of ZH_EN) t=t.replace(p,' '+r+' ');
+  const key=String(text);
+  const hit=_NORM_CACHE.get(key);if(hit!==undefined)return hit;
+  let t=key.normalize('NFKC');
+  if(/[一-鿿]/.test(t)){t=zhCanon(t);for(const [p,r] of ZH_EN_C) t=t.replace(p,' '+r+' ');}
   for(const [p,r] of SYN) t=t.replace(p,' '+r+' ');
-  return t.toLowerCase().replace(/[“”‘’]/g,'"').replace(/\s+/g,' ').trim();
+  t=t.toLowerCase().replace(/[“”‘’]/g,'"').replace(/\s+/g,' ').trim();
+  if(_NORM_CACHE.size>20000)_NORM_CACHE.clear();
+  _NORM_CACHE.set(key,t);
+  return t;
 }
 function tokens(text){
   const t=normTxt(text);
@@ -1155,59 +1183,112 @@ async function denseScoreQuerySet(queries,passages){
   }
 }
 
-// v3.9: two-stage Evidence Alignment.
-// Stage 1 = cheap local shortlist; Stage 2 = semantic embedding rerank + passage-local concept score.
-async function bestEvidence(element,citation){
+// ═══════════════════════════════════════
+// v4.2 PRECEDENT-TRAINED EVIDENCE SCORE
+// 要件分數＝「審查官會認定此段落已揭露此技術特徵」的機率。
+// 特徵：中文字詞覆蓋率（繁簡/兩岸用語統一後）、英文術語覆蓋率（中譯英後）、既有詞彙/概念分數；
+// 係數由審查官過往審查意見書擬合，固定寫在 precedent-model.js（介面不提供調權重）。
+// ═══════════════════════════════════════
+const _PM=(typeof window!=='undefined'&&window.PrecedentModel)||null;
+const ZH_STOP_GRAMS=new Set(['一种','一个','所述','其中','包括','包含','以及','用以','用于','进行','具有','至少','第一','第二','第三','第四','多个','复数','该等','个第','一第','该第','以使','使得','并且','系为','此外','上述','如下','藉由','透过','根据','用来','可以','能够','中的','之一','一或','或更','更多','个该','该一','一该','为一','于一','与一','及一','对该','于该','的该','以该','将该','由该','在该','从该']);
+const EN_STOP_V42=new Set([...CONCEPT_STOP_V39,'the','and','for','with','that','this','these','those','which','are','may','can','one','more','each','such','also','other','than','being','based','according','whereby','further','thereof','herein','via','into','onto','within','between','any','all','some','not','has','have','having','its','their','when','where','then','there','example','embodiment','embodiments','configured','perform','performing','performed','provide','provided','providing']);
+function zhGramSet(text){
+  const runs=zhCanon(String(text)).match(/[一-鿿]+/g)||[];
+  const s=new Set();
+  for(const r of runs)for(let i=0;i<r.length-1;i++){const g=r.slice(i,i+2);if(!ZH_STOP_GRAMS.has(g))s.add(g);}
+  return s;
+}
+const ZH_STOP_CHARS=new Set([...'的之及与和或于在为以将对由被其该所述一种个第包括含具有进行用使得并且中是可每此等从至少多']);
+function zhCharSet(text){
+  const s=new Set();for(const c of zhCanon(String(text)))if(/[一-鿿]/.test(c)&&!ZH_STOP_CHARS.has(c))s.add(c);return s;
+}
+// 關係/限定用語：請求項的比較、位置、順序、條件限定。引證若完全沒有這些字，常是審查官判「未揭露」的原因。
+const REL_MARKERS=['大于','小于','高于','低于','等于','超过','不超过','以上','以下','之间','上方','下方','之上','之下','相邻','邻近','对准','对齐','平行','垂直','穿过','贯穿','延伸','环绕','围绕','覆盖','接触','重叠','直接','间接','同时','之前','之后','响应','回应','根据','依据','基于','当','若','如果','仅','不','未','无','至少','最高','最低','最大','最小','相同','不同','相反','互换','依序','依次','交替','分别','独立','共用','同一'];
+function relMarkerSet(text){
+  const t=zhCanon(String(text)),s=new Set();
+  for(const m of REL_MARKERS)if(t.includes(m))s.add(m);
+  for(const m of (t.match(/\d+(?:\.\d+)?\s*(?:%|nm|μm|um|mm|v|db|hz|khz|mhz|ghz|ms|奈米|微米|毫米|伏特|倍|度)/gi)||[]))s.add('#'+m.replace(/\s+/g,'').toLowerCase());
+  return s;
+}
+function enStem(w){for(const suf of ['izations','ization','ations','ation','ings','ing','edly','ed','ers','er','es','s'])if(w.length>suf.length+3&&w.endsWith(suf))return w.slice(0,-suf.length);return w;}
+function enTermSet(text){
+  const s=new Set();
+  for(const w of (normTxt(text).match(/[a-z][a-z0-9]{2,}/g)||[])){if(!EN_STOP_V42.has(w))s.add(enStem(w));}
+  return s;
+}
+const _CIT_INDEX=new Map();
+function citationIndex(citation){
+  const key=String(citation);let ix=_CIT_INDEX.get(key);if(ix)return ix;
   const passages=splitCitationPassages(citation);
-  if(!passages.length){
+  const zh=passages.map(p=>zhGramSet(p.text)),en=passages.map(p=>enTermSet(p.text)),zh1=passages.map(p=>zhCharSet(p.text));
+  const rel=passages.map(p=>relMarkerSet(p.text));
+  const cjk=passages.map(p=>((p.text.match(/[一-鿿]/g)||[]).length/Math.max(1,p.text.length))>=0.2);
+  const df=sets=>{const m=new Map();for(const s of sets)for(const x of s)m.set(x,(m.get(x)||0)+1);return m;};
+  ix={passages,zh,en,zh1,rel,cjk,dfZh:df(zh),dfEn:df(en),dfZh1:df(zh1),N:passages.length};
+  if(_CIT_INDEX.size>50)_CIT_INDEX.clear();
+  _CIT_INDEX.set(key,ix);return ix;
+}
+function weightedCoverage(q,P,df,N){
+  if(!q||!q.size)return 0;let num=0,den=0;
+  for(const x of q){const w=Math.log((N+1)/((df.get(x)||0)+0.5))+1;den+=w;if(P.has(x))num+=w;}
+  return den?num/den:0;
+}
+function elementQuery(element){return {zh:zhGramSet(element),en:enTermSet(element),zh1:zhCharSet(element),rel:relMarkerSet(element)};}
+function evidenceFeatures(q,ix,i){
+  if(q instanceof Set)q={zh:q,en:arguments[1],zh1:new Set(),rel:new Set()},ix=arguments[2],i=arguments[3]; // legacy signature (qZh,qEn,ix,i)
+  const same=ix.cjk[i]&&q.zh.size>=2?1:0;
+  const zh=same?weightedCoverage(q.zh,ix.zh[i],ix.dfZh,ix.N):0;
+  const zh1=same?weightedCoverage(q.zh1,ix.zh1[i],ix.dfZh1,ix.N):0;
+  const en=weightedCoverage(q.en,ix.en[i],ix.dfEn,ix.N);
+  let rel=1;if(q.rel.size&&same){let h=0;for(const m of q.rel)if(ix.rel[i].has(m))h++;rel=h/q.rel.size;}
+  return {zh,zh1,en,same,rel,relCount:q.rel.size};
+}
+// 一個技術特徵常由兩段引證共同揭露（審查官意見書中常見【0071；0072】）：加計與最佳另一段合併的覆蓋率。
+function unionCoverage(q,ix,i,j){
+  if(j==null||j===i)return null;
+  const U=(a,b)=>{const s=new Set(a);for(const x of b)s.add(x);return s;};
+  const same=ix.cjk[i]&&q.zh.size>=2;
+  const zh=same?weightedCoverage(q.zh,U(ix.zh[i],ix.zh[j]),ix.dfZh,ix.N):0;
+  const en=weightedCoverage(q.en,U(ix.en[i],ix.en[j]),ix.dfEn,ix.N);
+  return Math.max(zh,en);
+}
+function passageEvidenceFeatures(element,q,ix,i,partner){
+  const f=evidenceFeatures(q,ix,i),t=ix.passages[i].text;
+  const cov=Math.max(f.zh,f.en);
+  const cov2=Math.max(cov,unionCoverage(q,ix,i,partner)??cov);
+  return {...f,cov,cov2,lexical:lexicalSimilarity(element,t),concept:technicalConceptScore(element,t)};
+}
+function rankPassagesQuick(q,ix){
+  return ix.passages.map((p,i)=>{const f=evidenceFeatures(q,ix,i);return {i,f,q:Math.max(f.zh,f.en)+0.1*(f.zh+f.en)+0.05*f.zh1};}).sort((a,b)=>b.q-a.q);
+}
+function precedentProbability(f){
+  if(_PM)return _PM.score(f);
+  return clamp(0.6*Math.max(f.zh,f.en)+0.2*f.lexical+0.2*f.concept);
+}
+async function bestEvidence(element,citation){
+  const ix=citationIndex(citation);
+  if(!ix.N){
     const ev=await elementEvidenceScore(element,String(citation).slice(0,1200));
     return {...ev,evidence:String(citation).slice(0,1200),top3:[],queries:[element]};
   }
-
-  const queries=buildQueryExpansions(element);
-
-  // Stage 1: sparse ranking using original + synonym-expanded queries.
-  const sparseRank=passages.map((p,i)=>({
-    key:String(i),idx:i,text:p.text,kind:p.kind,
-    sparse:sparseScoreQuerySet(queries,p.text)
-  })).sort((a,b)=>b.sparse-a.sparse);
-
-  // Keep a broad sparse pool so dense retrieval can recover lexical misses.
-  const sparsePool=sparseRank.slice(0,48);
-
-  // Stage 2: dense score the sparse pool using all query expansions.
-  const denseScores=await denseScoreQuerySet(queries,sparsePool);
-  const denseRank=sparsePool.map((p,i)=>({...p,dense:denseScores[i]}))
-    .sort((a,b)=>b.dense-a.dense);
-
-  // Stage 3: RRF between sparse and dense ranks.
-  const k=Math.max(10,Math.min(120,Number(document.getElementById('rrfK')?.value||60)));
-  const rrf=reciprocalRankFusion([sparsePool,denseRank],k);
-  const fused=sparsePool.map(p=>({...p,rrf:rrf.get(p.key)||0}))
-    .sort((a,b)=>b.rrf-a.rrf)
-    .slice(0,24);
-
-  // Final passage-local scoring on fused evidence contexts.
-  const ranked=[];
-  for(const p of fused){
-    // Find dense score already computed for this passage.
-    const dense=(denseRank.find(x=>x.key===p.key)?.dense)||0;
-    const lexical=lexicalSimilarity(element,p.text);
-    const concept=technicalConceptScore(element,p.text);
-    // semantic channel is dense when available, fallback otherwise
-    const semantic=dense||semanticFallbackScore(element,p.text);
-    const score=clamp(0.60*semantic+0.20*lexical+0.20*concept);
-    ranked.push({
-      score,semantic,lexical,concept,
-      sparse:p.sparse,rrf:p.rrf,
-      semantic_source:_semanticLastSource,
-      text:p.text,kind:p.kind
-    });
+  const q=elementQuery(element);
+  const pool=rankPassagesQuick(q,ix).slice(0,24);
+  let dense=null;
+  if(semanticEndpoint()){
+    const ds=await denseScoreQuerySet([element],pool.map(x=>ix.passages[x.i]));
+    if(_semanticLastSource==='embedding')dense=ds;
   }
-
-  ranked.sort((a,b)=>b.score-a.score);
-  const best=ranked[0]||{score:0,semantic:0,lexical:0,concept:0,semantic_source:_semanticLastSource,text:'',kind:''};
-  return {...best,evidence:best.text,top3:ranked.slice(0,3),queries};
+  const ranked=pool.map((x,k)=>{
+    const p=ix.passages[x.i];
+    const partner=pool[0].i===x.i?(pool[1]?.i):pool[0].i;
+    const f={...passageEvidenceFeatures(element,q,ix,x.i,partner),dense:dense?dense[k]:null};
+    const prob=clamp(precedentProbability(f));
+    const score=_PM&&_PM.toElementScore?clamp(_PM.toElementScore(prob)/100):prob;
+    return {score,probability:prob,semantic:dense?dense[k]:f.cov,lexical:f.lexical,concept:f.concept,
+      zh_coverage:f.zh,en_coverage:f.en,sparse:x.q,semantic_source:dense?'embedding':'fallback',text:p.text,kind:p.kind,features:f};
+  }).sort((a,b)=>b.score-a.score);
+  const best=ranked[0];
+  return {...best,evidence:best.text,top3:ranked.slice(0,3),queries:[element]};
 }
 async function evaluateElements(claim,citation){
   const els=splitClaimElements(claim);
@@ -1373,7 +1454,10 @@ async function evaluatePair(claim,citation){
   const processKeys=new Set(['steps','process_flow','relative_position','sequence','relevance']);
   let processWeighted=0,processWeight=0;
   ATTRS.forEach((a,i)=>{if(processKeys.has(a.key)){processWeighted+=(struct.sims[i]||0)*a.weight;processWeight+=a.weight;}});
-  const processScore=processWeight?processWeighted/processWeight*100:0;
+  const structureProcessScore=processWeight?processWeighted/processWeight*100:0; // v4.1 8D 流程分數：僅保留顯示與稽核
+  // v4.2 流程完整性＝請求項各要件（步驟）在引證中找得到（要件分數 ≥45）的比例。
+  // 判例留一案驗證：8D 字面流程分數無法區分正確引證（加入反而使排名變差），改用完整性。
+  const processScore=policyElementScores.length?policyElementScores.filter(x=>x>=45).length/policyElementScores.length*100:0;
   const directRuleTriggeredCount=(v4Shadow?.triggered_rules||[]).filter(x=>x.channel!=='obviousness_only').length;
   const promptPolicy=(typeof window!=='undefined'&&window.PromptScreeningPolicy)
     ? window.PromptScreeningPolicy.score({
@@ -1411,6 +1495,7 @@ async function evaluatePair(claim,citation){
     process_score:+processScore.toFixed(1),
     sims:struct.sims,
     focused_citation:focusedCitation,
+    structure_process_score:+structureProcessScore.toFixed(1),
     feature_vector:{...features,prompt_component:+componentScore.toFixed(1),prompt_process:+processScore.toFixed(1),prompt_cap:promptPolicy.hard_cap,prompt_penalty:promptPolicy.penalty_total},
     prompt_policy:promptPolicy,
     v4_shadow:v4Shadow,
@@ -1460,9 +1545,10 @@ Legacy v3.10 Score = ${r.legacy_score}
 Element Average = ${r.element_avg}%
 Weakest Element = ${r.element_min}%
 Coverage = ${r.coverage}%
-Process Completeness = ${r.process_score}%
+Process Completeness = ${r.process_score}% (要件在引證中找得到的比例)
+8D Structure (legacy, audit only) = ${r.structure_process_score??'-'}%
 Semantic Consistency = ${r.semantic_consistency}% (${r.semantic_source})
-Retrieval = Query Expansion + Sparse/Dense RRF
+Element evidence = 判例訓練模型 ${(typeof window!=='undefined'&&window.PrecedentModel?.version)||'-'}（繁簡/兩岸用語正規化＋判例詞庫）
 Prompt formula = min(hard cap, 0.5*component + 0.5*process - penalties)
 Hard cap = ${r.prompt_policy?.hard_cap??100}
 Penalty = ${r.prompt_policy?.penalty_total??0}
