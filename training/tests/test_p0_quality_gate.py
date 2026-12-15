@@ -116,4 +116,22 @@ class TestVerify(Base):
         self.assertTrue(all(r['qa_status']=='warn' for r in rep['records']))
         self.assertEqual(len(out['records']),len(rep['records']))
 
+class RealDataNormalization(unittest.TestCase):
+    """真實資料驗收時發現的格式（號碼皆為虛構）。"""
+    def setUp(self):
+        import verify_refs;self.v=verify_refs
+    def test_ref_code_formats(self):
+        v=self.v
+        self.assertEqual(v.ref_code('US 9,999,991，SMITH'),'US9999991')
+        self.assertEqual(v.ref_code('USPUB20990000001'),'US20990000001')
+        for c in ['TWI999991B','TWM999991U','JPH199999A','CN199999991A']:
+            self.assertTrue(v.is_patent_code(c),c)
+        self.assertFalse(v.is_patent_code('HIGH LEVEL POLICIES DOI:10.1007/1'))
+        self.assertEqual(v.code_base(v.ref_code('US 2099/0000001')),v.code_base(v.ref_code('US2099/0000001A1')))
+    def test_title_overlap(self):
+        v=self.v
+        self.assertGreaterEqual(v.title_overlap('半導體元件及其製造方法','半導體元件及其製作方法'),0.5)
+        self.assertGreaterEqual(v.title_overlap('設備驗證方法及設備驗證系統','設備驗證方法及系統'),0.5)
+        self.assertLess(v.title_overlap('加速多重金鑰封裝機制之技術','多項式運算設備及其模式選擇機制'),0.5)
+
 if __name__=='__main__':unittest.main(verbosity=2)

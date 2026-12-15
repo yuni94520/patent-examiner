@@ -26,8 +26,33 @@ def norm_code(s):
     """公開號正規化：大寫、去空白與 / - . ，例：US2099/0000001A1 → US20990000001A1。"""
     return re.sub(r'[\s/\-\.,]','',str(s or '')).upper()
 
+_CODE_RE=re.compile(r'\s*(US\s*PUB|US|CN|TW|JP|KR|EP|WO|DE|FR|GB)\s*([IMDHS]?)\s*(\d[\d\s,，/\-\.]{2,}\d)\s*((?:[A-Z]\d?){0,2})(?![A-Z0-9])')
+
+def ref_code(s):
+    """意見書所列引證號正規化：抽出開頭的專利號，去掉後接的人名或括號。
+    例：'US 6,188,596，HOLST'→US6188596、'USPUB20080106547'→US20080106547、'TWI723410B' 不變。
+    不是專利號（NPL）時回傳 norm_code(s)。"""
+    m=_CODE_RE.match(str(s or '').upper())
+    if not m:return norm_code(s)
+    cc='US' if m.group(1).replace(' ','')=='USPUB' else m.group(1)
+    return cc+m.group(2)+re.sub(r'\D','',m.group(3))+m.group(4)
+
+def code_base(c):
+    """去種類碼（A1、B2…），用於比對排除名單：US2022/0036942 與 US2022/0036942A1 視為同一篇。"""
+    return re.sub(r'(?<=\d)(?:[A-Z]\d?){1,2}$','',c)
+
+def title_overlap(a,b):
+    """案名相似度：去標點、臺→台後，互相包含＝1；否則字元雙字組重疊係數（交集／較小集合）。
+    「製造方法」vs「製作方法」、「及」vs「以及」這類用字差異約 0.7–0.95，不同發明約 0.1–0.2。"""
+    nz=lambda x:re.sub(r'[^0-9A-Za-z一-鿿]','',str(x).replace('臺','台')).upper()
+    a,b=nz(a),nz(b)
+    if not a or not b:return 1.0
+    if a in b or b in a:return 1.0
+    A={a[i:i+2] for i in range(len(a)-1)};B={b[i:i+2] for i in range(len(b)-1)}
+    return len(A&B)/max(1,min(len(A),len(B)))
+
 def is_patent_code(s):
-    return bool(re.match(r'^(?:US|CN|TW|JP|KR|EP|WO|DE|FR|GB)\d{4,}(?:[A-Z]\d?){0,2}$',norm_code(s)))
+    return bool(re.match(r'^(?:US|CN|TW|JP|KR|EP|WO|DE|FR|GB)[IMDHS]?\d{4,}(?:[A-Z]\d?){0,2}$',ref_code(s)))
 
 def norm_date(s):
     s=str(s or '').strip()
@@ -148,14 +173,16 @@ def main():
     def add(lst,sev,code,msg):lst.append({'sev':sev,'code':code,'msg':msg})
     for d,o in docs.items():
         L=doc_issues[d]
-        if not o.text:add(L,'warn','SOURCE_MISSING','找不到原檔，無法掃描殘留標記')
+        if not o.text:add(L,'warn','SOURCE_MISSING','找不到原檔或原檔為空，無法掃描殘留標記')
         if '[cite:' in o.text:add(L,'warn','RESIDUAL_CITE_TAG','原文含 [cite: 殘留標記')
         if '格式參考範例' in o.text:add(L,'warn','RESIDUAL_CITE_TAG','原文含「格式參考範例」字樣')
+        m=re.search(r'(?:依據|根據|按照)您的(?:指示|要求)',o.text)
+        if m:add(L,'warn','RESIDUAL_CITE_TAG','原文含 AI 對話殘留字樣「%s」'%m.group(0))
         if not o.case:add(L,'warn','CASE_NO_FORMAT','檔名找不到案號')
         elif len(o.case)!=9:add(L,'warn','CASE_NO_FORMAT','檔名案號只有 %d 碼'%len(o.case))
         if o.text and not o.refs and not data['meta'][d].get('refs'):add(L,'warn','REF_NOT_LISTED','意見書未列引用文獻')
         t=re.search(r'本案「([^」]*)」',o.text);fn_title=re.sub(r'[\d_\-\s]|審查意見書|相似度\d+分|\.\w+$','',os.path.basename(o.file_name))
-        if t and fn_title and len(fn_title)>=4 and fn_title not in t.group(1) and t.group(1) not in fn_title:
+        if t and fn_title and len(fn_title)>=4 and title_overlap(fn_title,t.group(1))<0.5:
             add(L,'warn','TITLE_MISMATCH','意見書內案名與檔名不符')
         if data['meta'][d].get('n',1)==0:add(L,'warn','PARSE_EMPTY','解析 0 筆')
         cb=bib.get(norm_code(o.case)) if o.case else None
@@ -178,12 +205,12 @@ def main():
         o=docs[r['doc']];L=[]
         code=o.refs.get(r['ref']) or data['meta'][r['doc']].get('refs',{}).get(r['ref'],'')
         if not code:add(L,'warn','REF_NOT_LISTED','引證%s 未列號碼'%r['ref'])
-        nc=norm_code(code)
+        nc=ref_code(code)
         if re.search(r'([A-Z]\d)\1$',nc):add(L,'warn','RESIDUAL_CITE_TAG','引證號後綴重複（%s）'%nc[-4:])
         for x in excl:
             if x['case'] and x['case']!=o.case:continue
-            xn=norm_code(x['ref'])
-            if xn and code and (xn==nc or (not is_patent_code(x['ref']) and xn[:20] in nc)):
+            xn=ref_code(x['ref'])
+            if xn and code and (xn==nc or (is_patent_code(x['ref']) and code_base(xn)==code_base(nc)) or (not is_patent_code(x['ref']) and norm_code(x['ref'])[:20] in norm_code(code))):
                 add(L,'fail','EXCLUDED','審查官排除：'+(x['reason'] or 'X'))
         patent=is_patent_code(code)
         rb=bib.get(nc) if code else None
