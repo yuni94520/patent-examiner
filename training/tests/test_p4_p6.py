@@ -32,4 +32,19 @@ class RankModel(unittest.TestCase):
         X=fit_rank.batch_features([{'final':10,'vec':5,'els':[1]},{'final':20,'vec':5,'els':[2]}])
         self.assertTrue(np.all(X[:,1]==0) and np.all(X[:,2]==0))
 
+class WebLexicon(unittest.TestCase):
+    def test_activate_matches_offline_and_resets(self):
+        js=r"""
+const E=require('./training/tools/engine.js').load('.');const ctx=E.__ctx;
+const lex=[{'中文詞彙':'鰭式場效電晶體','英文詞彙':'finfet'},{'中文詞彙':'鰭式電晶體','中文同義詞':'','英文詞彙':'fin transistor'}];
+const claim='一種半導體裝置，包括一鰭式場效電晶體及一閘極',cit='A semiconductor device includes a FinFET and a gate electrode.';
+(async()=>{const a=(await E.evaluatePair(claim,cit)).final_score;
+ ctx.window.UserLexicon={entries:lex,prepared:ctx.prepareUserLexicon(lex)};
+ const on=ctx.activateUserLexicon([claim,cit]);const b=(await E.evaluatePair(claim,cit)).final_score;
+ ctx.window.UserLexicon=null;const off=ctx.activateUserLexicon([claim,cit]);const c=(await E.evaluatePair(claim,cit)).final_score;
+ console.log(JSON.stringify([on,off,a,b,c,ctx.LearnedLexicon.externalCount()]));})();"""
+        on,off,a,b,c,n=json.loads(subprocess.run(['node','-e',js],capture_output=True,text=True,check=True,cwd=REPO).stdout)
+        self.assertTrue(on);self.assertFalse(off);self.assertEqual(n,0)
+        self.assertGreaterEqual(b,a);self.assertEqual(a,c)
+
 if __name__=='__main__':unittest.main(verbosity=1)
