@@ -586,6 +586,7 @@ details.records .db-panel{margin:0 0 1rem;}
 .lex-status{font-family:var(--mono);font-size:11.5px;color:var(--mt);padding:10px 12px;border:1px solid var(--bd);border-radius:var(--rs);background:rgba(0,0,0,.3);}
 .lex-status b{color:var(--pearl);font-weight:500;}
 .lex-off{color:var(--a3);border:1px solid rgba(251,191,36,.35);padding:1px 6px;border-radius:3px;font-size:10px;}
+.lex-on{color:var(--a1);border:1px solid rgba(52,211,153,.35);padding:1px 6px;border-radius:3px;font-size:10px;}
 .lex-drop{display:flex;flex-direction:column;align-items:center;gap:4px;margin:12px 0;padding:22px;border:1px dashed var(--bdm);border-radius:var(--r);cursor:pointer;
   text-transform:none;letter-spacing:.04em;transition:border-color .2s,background .2s;}
 .lex-drop:hover{border-color:var(--a1);background:rgba(94,234,212,.03);}
@@ -637,7 +638,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <h4>06 語意模型（選用）</h4>
     <p>沒設定時全部用本機規則計算。設定 Gemini Embedding 或自訂端點後，只有語意比對會把請求項元件與引證段落送去取向量，其餘都在本機。</p>
     <h4>07 同義詞詞庫</h4>
-    <p>右上角「同義詞詞庫」可以從這台電腦選詞庫檔，畫面會顯示目前載入的檔名和筆數。詞庫目前<b>只顯示、不影響分數</b>，等新版詞庫比對驗證通過後才會接進計算。</p>
+    <p>右上角「同義詞詞庫」可以從這台電腦選詞庫檔，畫面會顯示目前載入的檔名和筆數。載入後，請求項與引證中出現的詞會加進「中譯英」比對，讓中文請求項更容易對上英文引證；打分公式不變。批次比對時，有載入詞庫會改用另一組排序權重（以過往判例驗證過）。</p>
     <h4>08 資料與隱私</h4>
     <p>請求項、引證與詞庫檔都只在瀏覽器內處理，不會寫進程式庫。介面不提供調整權重的功能。</p>
   </div>
@@ -652,7 +653,7 @@ details.records .db-panel{margin:0 0 1rem;}
       <small>JSON 陣列欄位：英文詞彙、英文同義詞、中文詞彙、中文同義詞、主分類</small>
     </label>
     <div class="lex-sample" id="lexSample"></div>
-    <p class="lex-note">目前只載入與顯示，<b>不影響相似度分數</b>。等詞庫比對（v4.5 P5）驗證通過並核可後才會接進計算。詞庫檔只在這台電腦的瀏覽器內讀取，不會上傳、也不會寫進程式庫；重新整理頁面後需要再選一次檔案。</p>
+    <p class="lex-note">載入後會接進<b>中譯英比對</b>：請求項與引證中出現的詞，會補進中英對照，打分公式不變。批次比對時，有載入詞庫會改用以判例驗證過的另一組排序權重。詞庫檔只在這台電腦的瀏覽器內讀取，不會上傳、也不會寫進程式庫；重新整理頁面後需要再選一次檔案。</p>
     <div class="btn-row"><button class="btn-ghost" onclick="clearUserLexicon()">卸載詞庫</button></div>
   </div>
 </dialog>
@@ -1899,6 +1900,7 @@ async function runCompare(){
   const claim=normalizeClaimInput(document.getElementById('claimTxt').value.trim()),cit=document.getElementById('citTxt').value.trim();
   if(!claim||!cit){toast('請填入請求項與引證內容',true);return;}
   const pid=CaseIdentity.pairId(claim,cit),cl='獨立項';
+  activateUserLexicon([claim,cit]);
   const btn=document.getElementById('runBtn');btn.disabled=true;showLoad(true);step('拆解 Claim elements...',25);await sleep(40);
   step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
   step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);await hudHold();showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
@@ -2344,6 +2346,7 @@ async function runMulti(){
   const profiles=buildClaimProfiles(claim);
   updateBatchParseInfo();
   toast(`Prompt-aligned v4.1：${parsed.format} ${citations.length} 筆｜獨立項 ${profiles.map(p=>p.claim_number).join(', ')}`);
+  activateUserLexicon([claim,...citations.map(c=>c.citation_text)]);
   const btn=document.getElementById('mBtn');btn.disabled=true;showLoad(true);const out=[];
   try{
     const summary=buildClaimSummary(claim);
@@ -2368,10 +2371,13 @@ function renderMetric(k,v,color='var(--tx)'){
 // 批次排序＝相似度分數／100 ＋ 0.5 ×（摘要向量在本批內的 min-max 正規化）。
 // 判例留一案（106 件，每件 31 篇候選）：引證1 排第一 54→74 件、前三 80→94 件；只改排序，不改各篇顯示的分數。
 const BATCH_VECTOR_WEIGHT=0.5;
+// v4.5 P6：載入外部詞庫時改用成對排序模型學到的權重（final/100 + 1.93×vnorm；巢狀留一案 Top-1 72→76、Top-3 89→92）。
+// 沒有載入詞庫時 P6 學到的權重與 0.5 差不到 1 件，維持 0.5。
+const BATCH_VECTOR_WEIGHT_EXT=1.93;
 function fuseBatchRanking(out){
   const vs=out.map(r=>r.summary_vector?.score).filter(Number.isFinite);
   const lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):0;
-  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/(hi-lo):0;r.rank_score=+(r.final_score/100+BATCH_VECTOR_WEIGHT*r.vector_norm).toFixed(4);}
+  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/(hi-lo):0;r.rank_score=+(r.final_score/100+(_EXT_LEX_ACTIVE?BATCH_VECTOR_WEIGHT_EXT:BATCH_VECTOR_WEIGHT)*r.vector_norm).toFixed(4);}
   [...out].sort((a,b)=>(b.summary_vector?.score||0)-(a.summary_vector?.score||0)).forEach((r,i)=>r.vector_rank=i+1);
   out.sort((a,b)=>b.rank_score-a.rank_score||b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
   return out;
@@ -2810,8 +2816,37 @@ function initFx(){
 // 測試沙箱沒有完整瀏覽器環境時不啟動動畫
 if(typeof window!=='undefined'&&typeof requestAnimationFrame==='function'&&typeof setInterval==='function'&&typeof MutationObserver==='function'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initFx);else initFx();}
 
-// 同義詞詞庫：只載入與顯示，尚未接進打分（等 v4.5 P5 核可）
-window.UserLexicon=null;
+// 同義詞詞庫（v4.5 P5）：使用者從本機載入的詞庫接進「中譯英」比對（LearnedLexicon.addEntries），不改打分公式。
+// 規則與 training/tools/external_lexicon.js 相同：中文詞（含中文同義詞）對到英文詞彙；同一中文多個英文取票數最多、同票取短；
+// 已在內建或判例詞庫的詞不覆蓋；每次比對只啟用請求項與引證文字中實際出現的詞（避免數萬條規則拖慢比對）。
+// 判例留一案（102 件，每件 31 篇候選）：載入國家教育研究院詞庫後 Top-1 69→72（現行權重）、76（P6 權重），見 docs/V4.5-REPORT.md。
+window.UserLexicon=null;let _EXT_LEX_ACTIVE=false;
+function _lexCleanEn(s){s=String(s||'').replace(/\{[^}]*\}/g,'').replace(/[（(][^)）]*[)）]/g,'').trim();const m=s.match(/^([^，,]+)[，,]\s*([^，,]+)$/);if(m)s=m[2].trim()+' '+m[1].trim();return s.replace(/\s+/g,' ').toLowerCase();}
+function prepareUserLexicon(entries){
+  const votes=new Map();
+  for(const r of entries){
+    const en=_lexCleanEn(lexPick(r,['英文詞彙','en','term_en']));if(!en||!/^[a-z0-9][a-z0-9 \-\/.+]*$/.test(en))continue;
+    for(const zh of [lexPick(r,['中文詞彙','zh','term_zh']),...lexPick(r,['中文同義詞','zh_synonyms']).split(/[,，;；、]/)]){
+      const z=String(zh||'').trim();if(z.length<2||!/^[\u4e00-\u9fff]+$/.test(z))continue;
+      const k=zhCanon(z);if(!votes.has(k))votes.set(k,new Map());const v=votes.get(k);v.set(en,(v.get(en)||0)+1);}
+  }
+  const terms=new Map(),byHead=new Map();
+  for(const [zh,v] of votes){terms.set(zh,[...v].sort((a,b)=>b[1]-a[1]||a[0].length-b[0].length)[0][0]);const h=zh.slice(0,2);if(!byHead.has(h))byHead.set(h,[]);byHead.get(h).push(zh);}
+  return {terms,byHead};
+}
+function _clearTextCaches(){ZH_EN_C=buildCanonZhEn();_NORM_CACHE.clear();QE_CACHE.clear();_CIT_INDEX.clear();}
+// 比對前呼叫：texts＝請求項＋引證文字。回傳是否有啟用外部詞庫。
+function activateUserLexicon(texts){
+  const L=window.UserLexicon;
+  if(!_LL||!_LL.addEntries)return false;
+  if(!L||!L.prepared){if(_EXT_LEX_ACTIVE){_LL.clearExternal();_clearTextCaches();_EXT_LEX_ACTIVE=false;}return false;}
+  const t=zhCanon(texts.join('\n')),hit=new Set();
+  for(let i=0;i<t.length-1;i++){const c=L.prepared.byHead.get(t.slice(i,i+2));if(c)for(const zh of c)if(!hit.has(zh)&&t.startsWith(zh,i))hit.add(zh);}
+  const vocabRes=(ZH_EN||[]).slice(1,-1).map(([p])=>{try{return new RegExp(zhCanon(p.source),p.flags.replace('g',''));}catch{return null;}}).filter(Boolean);
+  const list=[...hit].filter(zh=>!vocabRes.some(re=>re.test(zh))).sort((a,b)=>b.length-a.length).map(zh=>[zh,L.prepared.terms.get(zh),'user']);
+  _LL.clearExternal();_LL.addEntries(list);_clearTextCaches();_EXT_LEX_ACTIVE=true;L.lastActive=_LL.externalCount();
+  return true;
+}
 function parseLexiconText(name,text){
   const t=text.replace(/^\uFEFF/,'').trim();
   if(/\.json$/i.test(name)||t.startsWith('[')||t.startsWith('{')){
@@ -2829,7 +2864,7 @@ function renderLexicon(){
   if(!L){let last='';try{const m=JSON.parse(localStorage.getItem('userLexiconMeta')||'null');if(m)last=`　上次載入：${esc(m.name)}（${m.count.toLocaleString()} 筆），重新整理後需再選檔`;}catch(e){}
     if(st)st.innerHTML='尚未載入詞庫'+last;if(sm)sm.innerHTML='';if(dot)dot.classList.remove('on');return;}
   const cats=new Set(L.entries.map(e=>lexPick(e,['主分類','category'])).filter(Boolean));
-  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆　${cats.size} 個分類　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-off">未接入計算</span>`;
+  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆　${cats.size} 個分類　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-on">已接入中譯英比對（${L.prepared?L.prepared.terms.size.toLocaleString():0} 個中文詞）</span>`;
   if(sm)sm.innerHTML='<div class="lex-sh">前 5 筆</div>'+L.entries.slice(0,5).map(e=>`<div class="lex-row"><span>${esc(lexPick(e,['中文詞彙','zh','term_zh']))}</span><span>${esc(lexPick(e,['英文詞彙','en','term_en']))}</span><span>${esc(lexPick(e,['中文同義詞','英文同義詞','synonyms']).slice(0,60))}</span></div>`).join('');
   if(dot)dot.classList.add('on');
 }
@@ -2837,9 +2872,9 @@ async function loadUserLexicon(file){
   if(!file)return;
   try{const text=await file.text();const entries=parseLexiconText(file.name,text);
     if(!entries.length)throw new Error('沒有讀到任何詞條');
-    window.UserLexicon={name:file.name,bytes:file.size,entries,loadedAt:new Date().toISOString()};
+    window.UserLexicon={name:file.name,bytes:file.size,entries,prepared:prepareUserLexicon(entries),loadedAt:new Date().toISOString()};
     try{localStorage.setItem('userLexiconMeta',JSON.stringify({name:file.name,count:entries.length,at:window.UserLexicon.loadedAt}));}catch(e){}
-    renderLexicon();toast(`已載入詞庫 ${file.name}：${entries.length.toLocaleString()} 筆（未接入計算）`);
+    renderLexicon();toast(`已載入詞庫 ${file.name}：${entries.length.toLocaleString()} 筆，下次比對起接入中譯英比對`);
   }catch(e){toast('詞庫讀取失敗：'+e.message,true);}
 }
 function clearUserLexicon(){window.UserLexicon=null;try{localStorage.removeItem('userLexiconMeta');}catch(e){}const f=document.getElementById('lexFile');if(f)f.value='';renderLexicon();}

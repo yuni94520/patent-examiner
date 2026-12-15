@@ -25,6 +25,7 @@ function load(repo){
   }
   try{vm.runInContext(inline+'\n;globalThis.__api={'+['buildClaimSummary','summaryVectorScores','buildScoreReasons','fuseBatchRanking','compressClaimElement','normalizeClaimInput','elementQuery','passageEvidenceFeatures','rankPassagesQuick','citationIndex','zhGramSet','enTermSet','evidenceFeatures'].map(n=>n+':typeof '+n+'!=="undefined"?'+n+':null').join(',')+',lexicalSimilarity,technicalConceptScore,compute8D,evaluatePair,evaluateElements,bestEvidence,runScreeningEvaluation,splitClaimElements,normTxt,elementEvidenceScore};',ctx,{filename:'inline.js'});}
   catch(e){console.error('inline load error',e.message);throw e;}
+  Object.defineProperty(ctx.__api,"__ctx",{value:ctx,enumerable:false});  // v4.5 P5：測試可呼叫 activateUserLexicon 等全域函式
   return ctx.__api;
 }
 module.exports={load};
