@@ -263,7 +263,7 @@ def main():
         r['qa_status']=st
         report['records'].append({'seq':r.get('seq',i),'doc':r['doc'],'case':docs[r['doc']].case,'ref':r['ref'],
                                   'ref_code':ref_issues[ref_key(r['doc'],r['ref'])]['code'],'fmt':r['fmt'],'label':r['label'],
-                                  'qa_status':st,'reasons':[x['code']+'：'+x['msg'] for x in L]})
+                                  'qa_status':st,'reasons':[x['code']+'：'+x['msg'] for x in L],'issues':L})
     os.makedirs(os.path.join(D,'qa'),exist_ok=True)
     json.dump(report,open(os.path.join(D,'qa','qa_report.json'),'w',encoding='utf-8'),ensure_ascii=False,indent=1)
     kept=[r for r in data['records'] if a.keep_fail or r['qa_status']!='fail']
