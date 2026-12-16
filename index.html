@@ -726,9 +726,13 @@ details.records .db-panel{margin:0 0 1rem;}
               <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="gemini">Google Gemini Embedding</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
               <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" placeholder="gemini-embedding-001" /></div>
             </div>
-            <div class="fg"><label>API 金鑰（只存在這台電腦的瀏覽器）</label><input type="password" id="semCfgKey" autocomplete="off" placeholder="Gemini API key" /></div>
+            <div class="frow">
+              <div class="fg xs"><label>Google OAuth 用戶端 ID</label><input type="text" id="semCfgClientId" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" /></div>
+              <div class="fg xs"><label>Google Cloud 專案 ID（計費專案）</label><input type="text" id="semCfgProject" autocomplete="off" placeholder="my-project-id" /></div>
+            </div>
+            <div class="btn-row"><button class="btn-local" id="gSignInBtn" onclick="googleSignIn()">以 Google 帳號登入</button><button class="btn-ghost" onclick="googleSignOut()">登出</button><span id="gSignState" style="font-family:var(--mono);font-size:10px;">未登入</span></div>
             <div class="fg"><label>自訂端點網址</label><input type="text" id="semCfgUrl" placeholder="https://…" /></div>
-            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到模型取向量；其餘比對都在本機以規則計算。金鑰請在 Google Cloud 限制可用網域。</div>
+            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到 Google 取向量；其餘比對都在本機以規則計算。<b>未公開案件送出前請確認符合局內資安規定。</b>本網頁不儲存 API 金鑰；登入權杖只存在這個分頁的記憶體，約 1 小時後失效、關閉分頁即清除。用戶端 ID 需在 Google Cloud 建立（類型：網頁應用程式，授權來源填本網站網址）。</div>
             <div class="btn-row"><button class="btn-local" onclick="saveSemanticCfg()">儲存</button><button class="btn-local" onclick="testSemanticEndpoint()">測試連線</button><button class="btn-ghost" onclick="clearSemanticCfg()">清除</button><span id="semanticStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
           </div>
         </details>
@@ -1161,15 +1165,47 @@ const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg';
 function semanticCfg(){try{return JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null')||{};}catch{return {};}}
 function semanticEndpoint(){
   const c=semanticCfg();
-  if(c.provider==='gemini'&&c.key)return 'gemini:'+(c.model||'gemini-embedding-001');
+  if(c.provider==='gemini')return googleTokenValid()?'gemini:'+(c.model||'gemini-embedding-001'):'';
   if(c.provider==='custom'&&c.url)return c.url;
   return (document.getElementById('semanticEndpoint')?.value||localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'').trim();
 }
+// v4.5.2：以 Google 帳號登入（OAuth，Google Identity Services 權杖模式）取代 API 金鑰。
+// 權杖只放記憶體，不寫入 localStorage；GIS 腳本只在按下登入時才載入。
+let _gTok={token:'',exp:0},_gisLoading=null;
+const G_SCOPES='https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/generative-language.retriever';
+function googleTokenValid(){return !!_gTok.token&&Date.now()<_gTok.exp-60000;}
+function _loadGis(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
+  if(_gisLoading)return _gisLoading;
+  _gisLoading=new Promise((ok,ng)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=()=>{_gisLoading=null;ng(new Error('無法載入 Google 登入元件'));};document.head.appendChild(s);});
+  return _gisLoading;}
+function _semFormCfg(){const $=id=>document.getElementById(id),old=semanticCfg();
+  return {provider:$('semCfgProvider')?.value??old.provider??'',model:($('semCfgModel')?.value||'').trim()||old.model||'gemini-embedding-001',url:($('semCfgUrl')?.value||'').trim(),clientId:($('semCfgClientId')?.value||'').trim(),project:($('semCfgProject')?.value||'').trim()};}
+async function googleSignIn(){
+  const c=_semFormCfg();
+  if(!/\.apps\.googleusercontent\.com$/.test(c.clientId)){toast('請先填 Google OAuth 用戶端 ID（…apps.googleusercontent.com）',true);return;}
+  if(c.provider!=='gemini'){c.provider='gemini';const p=document.getElementById('semCfgProvider');if(p)p.value='gemini';}
+  localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));
+  try{await _loadGis();}catch(e){toast(e.message,true);return;}
+  const client=google.accounts.oauth2.initTokenClient({client_id:c.clientId,scope:G_SCOPES,callback:r=>{
+    if(r.error){toast('Google 登入失敗：'+r.error,true);return;}
+    _gTok={token:r.access_token,exp:Date.now()+(+r.expires_in||3600)*1000};_embeddingCache.clear();renderSemanticCfg();toast('已登入 Google，語意比對會使用 Gemini');}});
+  client.requestAccessToken({prompt:googleTokenValid()?'':'consent'});
+}
+function googleSignOut(){
+  if(_gTok.token&&window.google&&google.accounts&&google.accounts.oauth2){try{google.accounts.oauth2.revoke(_gTok.token,()=>{});}catch(e){}}
+  _gTok={token:'',exp:0};_embeddingCache.clear();renderSemanticCfg();toast('已登出 Google');
+}
+// 舊版曾把 Gemini API 金鑰存在瀏覽器：開啟網頁時直接刪除。
+(function purgeStoredApiKey(){try{
+  const c=JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null');
+  if(c&&('key' in c)){delete c.key;localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));}
+  const ep=localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'';if(/[?&](key|api_key|apikey)=/i.test(ep))localStorage.removeItem(SEMANTIC_ENDPOINT_KEY);
+}catch(e){}})();
 function semanticRequest(ep,texts){
   if(ep.startsWith('gemini:')){
     const model=ep.slice(7),c=semanticCfg();
     return {url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
-      init:{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
+      init:{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+_gTok.token},c.project?{'x-goog-user-project':c.project}:{}),
         body:JSON.stringify({requests:texts.map(t=>({model:`models/${model}`,content:{parts:[{text:t}]}}))})}};
   }
   return {url:ep,init:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts})}};
@@ -2635,15 +2671,16 @@ function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localSto
 let _lastPairId=null,_lastRb=null;
 function renderSemanticCfg(){
   const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
-  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
-  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線設定：Gemini':'● 已連線設定：自訂端點'):'○ 純規則';
+  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';
+  if($('semCfgClientId'))$('semCfgClientId').value=c.clientId||'';if($('semCfgProject'))$('semCfgProject').value=c.project||'';
+  const gs=$('gSignState');if(gs)gs.textContent=googleTokenValid()?'● 已登入 Google（約 '+Math.max(1,Math.round((_gTok.exp-Date.now())/60000))+' 分鐘後需重新登入）':(_gTok.token?'○ 登入已過期，請重新登入':'○ 未登入');
+  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線：Gemini（Google 登入）':'● 已連線設定：自訂端點'):(c.provider==='gemini'?'○ 純規則（Gemini 需先登入 Google）':'○ 純規則');
 }
 function saveSemanticCfg(){
-  const $=id=>document.getElementById(id),old=semanticCfg(),k=$('semCfgKey').value.trim();
-  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||'gemini-embedding-001',url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
+  const c=_semFormCfg();
   localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));_embeddingCache.clear();renderSemanticCfg();toast('已儲存語意模型設定');
 }
-function clearSemanticCfg(){localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
+function clearSemanticCfg(){googleSignOut();localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
 const SXU_S_MIN=80; // 顯示門檻：固定、不可調，不影響任何分數
 function sxuOf(v4){
   if(!v4||!Array.isArray(v4.elements))return null;

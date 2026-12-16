@@ -1,0 +1,5 @@
+date: 2026-12-16
+original: index.html, sw.js, backend-tests/test_app_layer.js（已複製）；knowledge-distillation/**、rules/examiner-rules-v4.js、backend-tests/test_rule_engine_v4.js、harness-kit/backups/**（未複製）
+source_sha: 6c6ba2b
+reason: (1) 案號去識別化為「案例1、案例2…」；(2) 網頁不再儲存 Gemini API 金鑰，改以 Google 帳號登入（OAuth）取用 Gemini。
+note: 含案號的原檔刻意不複製進備份（避免案號再次進入公開 repo）。如需原檔，以 git show 6c6ba2b:<path> 取回；案號對照表只存在專案私人資料夾，不進 repo。
