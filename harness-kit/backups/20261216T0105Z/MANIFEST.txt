@@ -1,0 +1,4 @@
+date: 2026-12-16
+original: index.html, sw.js, .github/workflows/deploy-pages.yml, backend-tests/test_app_layer.js
+source_sha: 1f43176
+reason: 內建 TIPO 專利技術名詞詞庫（lexicon/tipo-glossary.tsv，Apache-2.0），開啟網頁即載入、可在詞庫視窗停用

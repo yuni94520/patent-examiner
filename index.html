@@ -596,6 +596,7 @@ details.records .db-panel{margin:0 0 1rem;}
 .lex-sh{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--mt);margin-bottom:4px;}
 .lex-row{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd);font-size:12px;}
 .lex-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lex-builtin{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mt);margin:8px 0;cursor:pointer;}
 .lex-note{font-size:11.5px;color:var(--mt);margin:12px 0;}
 .lex-note b{color:var(--a3);font-weight:500;}
 @media(max-width:820px){.hdr-btn{padding:5px 8px;font-size:9.5px;letter-spacing:.06em;}.logo-sub{display:none;}}
@@ -655,13 +656,14 @@ details.records .db-panel{margin:0 0 1rem;}
   <div class="dlg-hd"><span>同義詞詞庫</span><button class="dlg-x" onclick="this.closest('dialog').close()" aria-label="關閉">×</button></div>
   <div class="dlg-body">
     <div class="lex-status" id="lexStatus">尚未載入詞庫</div>
+    <label class="lex-builtin"><input type="checkbox" id="lexBuiltinOn" checked onchange="toggleBuiltinLexicon(this.checked)" /> 使用內建 TIPO 專利技術名詞中英對照（421,886 詞，最優先）</label>
     <label class="lex-drop" for="lexFile">
       <input type="file" id="lexFile" accept=".json,.csv,.tsv,.txt" multiple onchange="loadUserLexicons(this.files)" />
       <span>選擇詞庫檔（可一次選多個；JSON／CSV／TSV）</span>
       <small>欄位：中文詞彙、英文詞彙、中文同義詞、英文同義詞、主分類。選多個檔時，先選的優先；同一個中文詞只採用最優先那份的英文</small>
     </label>
     <div class="lex-sample" id="lexSample"></div>
-    <p class="lex-note">載入後會接進<b>中譯英比對</b>：請求項與引證中出現的詞，會補進中英對照，打分公式不變。批次比對時，有載入詞庫會改用以判例驗證過的另一組排序權重。詞庫檔只在這台電腦的瀏覽器內讀取，不會上傳、也不會寫進程式庫；重新整理頁面後需要再選一次檔案。</p>
+    <p class="lex-note">載入後會接進<b>中譯英比對</b>：請求項與引證中出現的詞，會補進中英對照，打分公式不變。批次比對時，有載入詞庫會改用以判例驗證過的另一組排序權重。內建 TIPO 詞庫隨網頁提供、開啟即用（另選的詞庫排在它之後）；另選的詞庫檔只在這台電腦的瀏覽器內讀取，不會上傳，重新整理頁面後需要再選一次。<br><small>TIPO 詞庫來源：經濟部智慧財產局專利技術名詞中英對照詞庫，經 Hugging Face lianghsun/chinese-english-technical-patent-glossary 整理（Apache-2.0），只收出現 2 次以上的詞；授權全文見 lexicon/NOTICE.md。</small></p>
     <div class="btn-row"><button class="btn-ghost" onclick="clearUserLexicon()">卸載詞庫</button></div>
   </div>
 </dialog>
@@ -726,9 +728,13 @@ details.records .db-panel{margin:0 0 1rem;}
               <div class="fg xs"><label>來源</label><select id="semCfgProvider"><option value="">不使用模型</option><option value="gemini">Google Gemini Embedding</option><option value="custom">自訂端點（POST {texts}）</option></select></div>
               <div class="fg xs"><label>模型</label><input type="text" id="semCfgModel" placeholder="gemini-embedding-001" /></div>
             </div>
-            <div class="fg"><label>API 金鑰（只存在這台電腦的瀏覽器）</label><input type="password" id="semCfgKey" autocomplete="off" placeholder="Gemini API key" /></div>
+            <div class="frow">
+              <div class="fg xs"><label>Google OAuth 用戶端 ID</label><input type="text" id="semCfgClientId" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" /></div>
+              <div class="fg xs"><label>Google Cloud 專案 ID（計費專案）</label><input type="text" id="semCfgProject" autocomplete="off" placeholder="my-project-id" /></div>
+            </div>
+            <div class="btn-row"><button class="btn-local" id="gSignInBtn" onclick="googleSignIn()">以 Google 帳號登入</button><button class="btn-ghost" onclick="googleSignOut()">登出</button><span id="gSignState" style="font-family:var(--mono);font-size:10px;">未登入</span></div>
             <div class="fg"><label>自訂端點網址</label><input type="text" id="semCfgUrl" placeholder="https://…" /></div>
-            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到模型取向量；其餘比對都在本機以規則計算。金鑰請在 Google Cloud 限制可用網域。</div>
+            <div class="info-box">只有語意比對會把「請求項元件」與「引證候選段落」送到 Google 取向量；其餘比對都在本機以規則計算。<b>未公開案件送出前請確認符合局內資安規定。</b>本網頁不儲存 API 金鑰；登入權杖只存在這個分頁的記憶體，約 1 小時後失效、關閉分頁即清除。用戶端 ID 需在 Google Cloud 建立（類型：網頁應用程式，授權來源填本網站網址）。</div>
             <div class="btn-row"><button class="btn-local" onclick="saveSemanticCfg()">儲存</button><button class="btn-local" onclick="testSemanticEndpoint()">測試連線</button><button class="btn-ghost" onclick="clearSemanticCfg()">清除</button><span id="semanticStatus" style="font-family:var(--mono);font-size:10px;"></span></div>
           </div>
         </details>
@@ -1161,15 +1167,47 @@ const SEMANTIC_CFG_KEY='pat_sim_semantic_model_cfg';
 function semanticCfg(){try{return JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null')||{};}catch{return {};}}
 function semanticEndpoint(){
   const c=semanticCfg();
-  if(c.provider==='gemini'&&c.key)return 'gemini:'+(c.model||'gemini-embedding-001');
+  if(c.provider==='gemini')return googleTokenValid()?'gemini:'+(c.model||'gemini-embedding-001'):'';
   if(c.provider==='custom'&&c.url)return c.url;
   return (document.getElementById('semanticEndpoint')?.value||localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'').trim();
 }
+// v4.5.2：以 Google 帳號登入（OAuth，Google Identity Services 權杖模式）取代 API 金鑰。
+// 權杖只放記憶體，不寫入 localStorage；GIS 腳本只在按下登入時才載入。
+let _gTok={token:'',exp:0},_gisLoading=null;
+const G_SCOPES='https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/generative-language.retriever';
+function googleTokenValid(){return !!_gTok.token&&Date.now()<_gTok.exp-60000;}
+function _loadGis(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
+  if(_gisLoading)return _gisLoading;
+  _gisLoading=new Promise((ok,ng)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=()=>{_gisLoading=null;ng(new Error('無法載入 Google 登入元件'));};document.head.appendChild(s);});
+  return _gisLoading;}
+function _semFormCfg(){const $=id=>document.getElementById(id),old=semanticCfg();
+  return {provider:$('semCfgProvider')?.value??old.provider??'',model:($('semCfgModel')?.value||'').trim()||old.model||'gemini-embedding-001',url:($('semCfgUrl')?.value||'').trim(),clientId:($('semCfgClientId')?.value||'').trim(),project:($('semCfgProject')?.value||'').trim()};}
+async function googleSignIn(){
+  const c=_semFormCfg();
+  if(!/\.apps\.googleusercontent\.com$/.test(c.clientId)){toast('請先填 Google OAuth 用戶端 ID（…apps.googleusercontent.com）',true);return;}
+  if(c.provider!=='gemini'){c.provider='gemini';const p=document.getElementById('semCfgProvider');if(p)p.value='gemini';}
+  localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));
+  try{await _loadGis();}catch(e){toast(e.message,true);return;}
+  const client=google.accounts.oauth2.initTokenClient({client_id:c.clientId,scope:G_SCOPES,callback:r=>{
+    if(r.error){toast('Google 登入失敗：'+r.error,true);return;}
+    _gTok={token:r.access_token,exp:Date.now()+(+r.expires_in||3600)*1000};_embeddingCache.clear();renderSemanticCfg();toast('已登入 Google，語意比對會使用 Gemini');}});
+  client.requestAccessToken({prompt:googleTokenValid()?'':'consent'});
+}
+function googleSignOut(){
+  if(_gTok.token&&window.google&&google.accounts&&google.accounts.oauth2){try{google.accounts.oauth2.revoke(_gTok.token,()=>{});}catch(e){}}
+  _gTok={token:'',exp:0};_embeddingCache.clear();renderSemanticCfg();toast('已登出 Google');
+}
+// 舊版曾把 Gemini API 金鑰存在瀏覽器：開啟網頁時直接刪除。
+(function purgeStoredApiKey(){try{
+  const c=JSON.parse(localStorage.getItem(SEMANTIC_CFG_KEY)||'null');
+  if(c&&('key' in c)){delete c.key;localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));}
+  const ep=localStorage.getItem(SEMANTIC_ENDPOINT_KEY)||'';if(/[?&](key|api_key|apikey)=/i.test(ep))localStorage.removeItem(SEMANTIC_ENDPOINT_KEY);
+}catch(e){}})();
 function semanticRequest(ep,texts){
   if(ep.startsWith('gemini:')){
     const model=ep.slice(7),c=semanticCfg();
     return {url:`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`,
-      init:{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},
+      init:{method:'POST',headers:Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+_gTok.token},c.project?{'x-goog-user-project':c.project}:{}),
         body:JSON.stringify({requests:texts.map(t=>({model:`models/${model}`,content:{parts:[{text:t}]}}))})}};
   }
   return {url:ep,init:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texts})}};
@@ -1908,7 +1946,7 @@ async function runCompare(){
   const claim=normalizeClaimInput(document.getElementById('claimTxt').value.trim()),cit=document.getElementById('citTxt').value.trim();
   if(!claim||!cit){toast('請填入請求項與引證內容',true);return;}
   const pid=CaseIdentity.pairId(claim,cit),cl='獨立項';
-  activateUserLexicon([claim,cit]);
+  await builtinLexiconReady();activateUserLexicon([claim,cit]);
   const btn=document.getElementById('runBtn');btn.disabled=true;showLoad(true);step('拆解 Claim elements...',25);await sleep(40);
   step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
   step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);await hudHold();showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
@@ -2354,7 +2392,7 @@ async function runMulti(){
   const profiles=buildClaimProfiles(claim);
   updateBatchParseInfo();
   toast(`Prompt-aligned v4.1：${parsed.format} ${citations.length} 筆｜獨立項 ${profiles.map(p=>p.claim_number).join(', ')}`);
-  activateUserLexicon([claim,...citations.map(c=>c.citation_text)]);
+  await builtinLexiconReady();activateUserLexicon([claim,...citations.map(c=>c.citation_text)]);
   const btn=document.getElementById('mBtn');btn.disabled=true;showLoad(true);const out=[];
   try{
     const summary=buildClaimSummary(claim);
@@ -2635,15 +2673,16 @@ function clearAudit(){if(!confirm('確定清除 Audit Trail？'))return;localSto
 let _lastPairId=null,_lastRb=null;
 function renderSemanticCfg(){
   const c=semanticCfg(),$=id=>document.getElementById(id);if(!$('semCfgProvider'))return;
-  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';$('semCfgKey').value=c.key?'••••••••':'';
-  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線設定：Gemini':'● 已連線設定：自訂端點'):'○ 純規則';
+  $('semCfgProvider').value=c.provider||'';$('semCfgModel').value=c.model||'';$('semCfgUrl').value=c.url||'';
+  if($('semCfgClientId'))$('semCfgClientId').value=c.clientId||'';if($('semCfgProject'))$('semCfgProject').value=c.project||'';
+  const gs=$('gSignState');if(gs)gs.textContent=googleTokenValid()?'● 已登入 Google（約 '+Math.max(1,Math.round((_gTok.exp-Date.now())/60000))+' 分鐘後需重新登入）':(_gTok.token?'○ 登入已過期，請重新登入':'○ 未登入');
+  $('semModelState').textContent=semanticEndpoint()?(c.provider==='gemini'?'● 已連線：Gemini（Google 登入）':'● 已連線設定：自訂端點'):(c.provider==='gemini'?'○ 純規則（Gemini 需先登入 Google）':'○ 純規則');
 }
 function saveSemanticCfg(){
-  const $=id=>document.getElementById(id),old=semanticCfg(),k=$('semCfgKey').value.trim();
-  const c={provider:$('semCfgProvider').value,model:$('semCfgModel').value.trim()||'gemini-embedding-001',url:$('semCfgUrl').value.trim(),key:k&&!/^•+$/.test(k)?k:(old.key||'')};
+  const c=_semFormCfg();
   localStorage.setItem(SEMANTIC_CFG_KEY,JSON.stringify(c));_embeddingCache.clear();renderSemanticCfg();toast('已儲存語意模型設定');
 }
-function clearSemanticCfg(){localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
+function clearSemanticCfg(){googleSignOut();localStorage.removeItem(SEMANTIC_CFG_KEY);_embeddingCache.clear();renderSemanticCfg();toast('已改回純規則');}
 const SXU_S_MIN=80; // 顯示門檻：固定、不可調，不影響任何分數
 function sxuOf(v4){
   if(!v4||!Array.isArray(v4.elements))return null;
@@ -2876,26 +2915,52 @@ function renderLexicon(){
     if(st)st.innerHTML='尚未載入詞庫'+last;if(sm)sm.innerHTML='';if(dot)dot.classList.remove('on');return;}
   const cats=new Set(L.entries.map(e=>lexPick(e,['主分類','category'])).filter(Boolean));
   const fl=(L.files&&L.files.length>1)?'<div class="lex-files">'+L.files.map((f,i)=>`<div><span class="lex-pri">優先 ${i+1}</span>${esc(f.name)}<em>${f.count.toLocaleString()} 筆</em></div>`).join('')+'</div>':'';
-  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆　${cats.size} 個分類　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-on">已接入中譯英比對（${L.prepared?L.prepared.terms.size.toLocaleString():0} 個中文詞）</span>`+fl;
+  if(st)st.innerHTML=`<b>${esc(L.name)}</b>　${L.entries.length.toLocaleString()} 筆${cats.size?`　${cats.size} 個分類`:""}　${(L.bytes/1048576).toFixed(1)} MB　<span class="lex-on">已接入中譯英比對（${L.prepared?L.prepared.terms.size.toLocaleString():0} 個中文詞）</span>`+fl;
   if(sm)sm.innerHTML='<div class="lex-sh">前 5 筆</div>'+L.entries.slice(0,5).map(e=>`<div class="lex-row"><span>${esc(lexPick(e,['中文詞彙','zh','term_zh']))}</span><span>${esc(lexPick(e,['英文詞彙','en','term_en']))}</span><span>${esc(lexPick(e,['中文同義詞','zh_synonyms','英文同義詞','synonyms']).slice(0,60))}</span></div>`).join('');
   if(dot)dot.classList.add('on');
 }
+// v4.5.3：內建 TIPO 詞庫（lexicon/tipo-glossary.tsv，「中文<TAB>英文」每行一詞）。開啟網頁後於背景載入；
+// 比對前會等它載完。內建詞庫 __src=0 最優先，使用者另選的檔案依選取順序排在後面（與 tipo_naer_cedict.json 的驗證設定相同）。
+const BUILTIN_LEX_URL='lexicon/tipo-glossary.tsv',BUILTIN_LEX_NAME='內建 TIPO 專利技術名詞';
+let _builtinLex=null,_builtinLexP=null,_userLexParts=[];
+function builtinLexOn(){try{return localStorage.getItem('pat_sim_builtin_lex')!=='0';}catch{return true;}}
+function loadBuiltinLexicon(){
+  if(_builtinLexP)return _builtinLexP;
+  _builtinLexP=fetch(BUILTIN_LEX_URL).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(txt=>{
+    const entries=[];for(const line of txt.split('\n')){const i=line.indexOf('\t');if(i>0)entries.push({'中文詞彙':line.slice(0,i),'英文詞彙':line.slice(i+1).trim(),__src:0});}
+    _builtinLex={name:BUILTIN_LEX_NAME,bytes:txt.length*2,entries};rebuildLexicon();return _builtinLex;
+  }).catch(e=>{console.warn('builtin lexicon',e);_builtinLex=null;return null;});
+  return _builtinLexP;
+}
+// 比對前呼叫：最多等 15 秒，載不到就照常用內建規則比對
+function builtinLexiconReady(){if(!builtinLexOn())return Promise.resolve();return Promise.race([loadBuiltinLexicon(),new Promise(r=>setTimeout(r,15000))]);}
+function rebuildLexicon(){
+  const parts=[];if(_builtinLex&&builtinLexOn())parts.push(_builtinLex);parts.push(..._userLexParts);
+  if(!parts.length){window.UserLexicon=null;renderLexicon();return;}
+  const base=(_builtinLex&&builtinLexOn())?1:0;
+  // 使用者單檔且檔內自帶 __src 時保留其相對順序；多檔依選取順序
+  _userLexParts.forEach((p,i)=>p.entries.forEach(e=>{const own=Number.isFinite(+e.__origSrc)?+e.__origSrc:0;e.__src=base+(_userLexParts.length>1?i:own);}));
+  const entries=parts.flatMap(p=>p.entries);
+  window.UserLexicon={name:parts.map(p=>p.name).join(' + '),bytes:parts.reduce((n,p)=>n+p.bytes,0),entries,
+    files:parts.map(p=>({name:p.name,bytes:p.bytes,count:p.entries.length})),prepared:prepareUserLexicon(entries),loadedAt:new Date().toISOString()};
+  renderLexicon();
+}
+function toggleBuiltinLexicon(on){try{localStorage.setItem('pat_sim_builtin_lex',on?'1':'0');}catch(e){}if(on)loadBuiltinLexicon();rebuildLexicon();toast(on?'已啟用內建 TIPO 詞庫':'已停用內建 TIPO 詞庫');}
 async function loadUserLexicons(fileList){
   const files=[...(fileList||[])];if(!files.length)return;
   try{
     const parts=[];
-    for(const f of files){const e=parseLexiconText(f.name,await f.text());if(!e.length)throw new Error(f.name+' 沒有讀到任何詞條');parts.push({name:f.name,bytes:f.size,entries:e});}
-    // 多檔：依選取順序給 __src（0 最優先）；單檔保留檔內原有的 __src
-    if(parts.length>1)parts.forEach((p,i)=>p.entries.forEach(e=>{e.__src=i;}));
-    const entries=parts.flatMap(p=>p.entries);
-    const name=parts.map(p=>p.name).join(' + '),bytes=parts.reduce((n,p)=>n+p.bytes,0);
-    window.UserLexicon={name,bytes,entries,files:parts.map(p=>({name:p.name,bytes:p.bytes,count:p.entries.length})),prepared:prepareUserLexicon(entries),loadedAt:new Date().toISOString()};
-    try{localStorage.setItem('userLexiconMeta',JSON.stringify({name,count:entries.length,at:window.UserLexicon.loadedAt}));}catch(e){}
-    renderLexicon();toast(`已載入詞庫 ${parts.length} 份：${entries.length.toLocaleString()} 筆，下次比對起接入中譯英比對`);
+    for(const f of files){const e=parseLexiconText(f.name,await f.text());if(!e.length)throw new Error(f.name+' 沒有讀到任何詞條');e.forEach(x=>{x.__origSrc=x.__src;});parts.push({name:f.name,bytes:f.size,entries:e});}
+    _userLexParts=parts;rebuildLexicon();
+    const n=parts.reduce((k,p)=>k+p.entries.length,0);
+    try{localStorage.setItem('userLexiconMeta',JSON.stringify({name:parts.map(p=>p.name).join(' + '),count:n,at:new Date().toISOString()}));}catch(e){}
+    toast(`已載入詞庫 ${parts.length} 份：${n.toLocaleString()} 筆，下次比對起接入中譯英比對`);
   }catch(e){toast('詞庫讀取失敗：'+e.message,true);}
 }
 async function loadUserLexicon(file){if(file)return loadUserLexicons([file]);}
-function clearUserLexicon(){window.UserLexicon=null;try{localStorage.removeItem('userLexiconMeta');}catch(e){}const f=document.getElementById('lexFile');if(f)f.value='';renderLexicon();}
+function clearUserLexicon(){_userLexParts=[];try{localStorage.removeItem('userLexiconMeta');}catch(e){}const f=document.getElementById('lexFile');if(f)f.value='';rebuildLexicon();}
+try{const go=()=>{const cb=document.getElementById('lexBuiltinOn');if(cb)cb.checked=builtinLexOn();if(builtinLexOn())loadBuiltinLexicon();};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();}catch(e){}
 try{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',renderLexicon);else renderLexicon();}catch(e){}
 
 function showLoad(v){if(v)hudStart();document.getElementById('overlay').classList.toggle('vis',v);}
