@@ -1,0 +1,4 @@
+date: 2026-12-18
+original: index.html, sw.js, backend-tests/test_app_layer.js
+source_sha: 13dd315
+reason: 修正網頁常載入舊版本（SW 繞過 HTTP 快取、新版接手自動重整、版本標示 v4.5.4）

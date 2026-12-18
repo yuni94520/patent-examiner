@@ -619,7 +619,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.5</span>
+  <span class="logo-ver">v4.5.4</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -2748,7 +2748,15 @@ function runFormulaCheck(){
   const el=document.getElementById('kwCheckOut');el.style.display='block';
   el.textContent=r.ok?'✓ 四條檢索式皆符合格式規則':'需要修正：\n'+r.issues.map(x=>'・'+x).join('\n');
 }
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+// v4.5.4：避免載入舊版。sw.js 不走 HTTP 快取；新版 service worker 接手時自動重新整理一次；
+// 切回分頁或從主畫面 App 回來時檢查是否有新版。
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const hadController=!!navigator.serviceWorker.controller;let _swReloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadController||_swReloaded)return;_swReloaded=true;location.reload();});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{});});
+  }).catch(()=>{});
+}
 
 // ═══════════════════════════════════════
 // UI UTILS

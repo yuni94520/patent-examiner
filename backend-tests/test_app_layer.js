@@ -108,3 +108,18 @@ if(fail)process.exit(1);
   t('當…時轉成 when',tr('當等待時間超過門檻時').includes('when'));
   console.log(`MODEL/VOCAB RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
 }
+// v4.5.4：避免載入舊版（離線快取與版本標示）
+{
+  const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  let p=0,f=0;const t=(n,v)=>{if(v)p++;else{f++;console.error('FAIL '+n);}};
+  const ver=(sw.match(/const CACHE='pat-sim-(v[\d.]+)'/)||[])[1];
+  t('快取名稱含版本',!!ver);
+  t('畫面版本標示與快取版本一致',html.includes(`<span class="logo-ver">${ver}</span>`));
+  t('fetch 繞過 HTTP 快取',/fetch\(e\.request,\{cache:'no-cache'\}\)/.test(sw));
+  t('安裝時取最新檔',/cache:'reload'/.test(sw));
+  t('只快取成功回應',/if\(r\.ok\)/.test(sw));
+  t('註冊時 updateViaCache none',/updateViaCache:'none'/.test(html));
+  t('新版接手自動重整',/controllerchange/.test(html)&&/location\.reload\(\)/.test(html));
+  t('切回頁面檢查更新',/visibilitychange[\s\S]{0,120}reg\.update\(\)/.test(html));
+  console.log(`SW/CACHE RESULT: ${p} passed, ${f} failed`);if(f)process.exit(1);
+}
