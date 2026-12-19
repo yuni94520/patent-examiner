@@ -1,0 +1,4 @@
+date: 2026-12-19
+source commit: 8dec297
+original paths: index.html, backend-tests/test_v455_fixes.js, docs/audit/V4.5.5-AUDIT.md
+reason: 審查官決定數值差異視為滿分，修改前備份

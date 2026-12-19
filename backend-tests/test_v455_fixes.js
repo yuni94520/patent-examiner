@@ -44,5 +44,21 @@ const eq=(n,a,b)=>ok(`${n}：${JSON.stringify(a)}`,JSON.stringify(a)===JSON.stri
   eq('向量只差 1 分不翻盤',rank([['A',90,40],['B',20,41]]).map(r=>r.id),['A','B']);
   eq('加入離群文獻順序不變',rank([['A',90,40],['B',20,41],['C',0,0]]).map(r=>r.id),['A','B','C']);
   eq('差距 ≥20 與原 min-max 相同',rank([['A',50,10],['B',50,60],['C',50,35]]).map(r=>r.vector_norm),[1,0.5,0]);
+
+  // 5. 數值差異視為滿分：只改數值，分數必須完全相同；引證沒有該特徵時不得因此得分
+  const N='一種半導體裝置，包含：一閘極介電層，其厚度為2nm至5nm；一通道層，其鍺濃度為20%至30%；以及一源極區，其鄰接該通道層。';
+  const score=async d=>E.evaluatePair(N,d);
+  for(const [n,d] of [['逐字','於第一實施例中，半導體裝置之閘極介電層，其厚度為A。\n\n於第一實施例中，半導體裝置之通道層，其鍺濃度為B。\n\n於第一實施例中，半導體裝置之源極區鄰接該通道層。'],['改寫','該電晶體設有介電膜作為閘極絕緣之用，膜厚約A。\n\n於通道區域中摻入鍺，其含量約B。\n\n源極形成於通道旁側。'],
+    ['英文','A gate dielectric layer has a thickness of A in the device.\n\nThe channel layer has a germanium concentration of B in total.\n\nA source region is adjacent to the channel layer.']]){
+    const f=(a,b)=>d.replace(/A(?=。| in)/,a).replace(/B(?=。| in)/,b);
+    const s=[];for(const [a,b] of [['2nm至5nm','20%至30%'],['200nm至500nm','80%至90%'],['0.3μm','85%'],['200-500奈米','５０％']])s.push((await score(f(a,b))).final_score);
+    ok(n+' 數值不同分數相同：'+s,new Set(s).size===1);
+  }
+  const none=(await score('本發明之氣象站量測長度為3nm之探針，濕度為25%，與其他系統並無關聯。')).final_score;
+  ok('只有數值同類、特徵無關仍為低分：'+none,none<30);
+  const qd=(a,b)=>[...g('quantityDifferences')(a,b)].length;
+  eq('數值差異提醒',[qd('厚度2nm至5nm','厚度200nm'),qd('厚度2nm至5nm','厚度0.003μm'),qd('厚度2nm','沒有數值'),qd('濃度1×10^18cm-3','濃度5e19 cm^-3'),qd('以5G及3GPP通訊','以4G通訊')],[1,0,0,1,0]);
+  const r5=await score('閘極介電層之厚度為200nm。\n\n通道層之鍺濃度為25%。\n\n源極區鄰接該通道層。');
+  ok('原因列出數值不同',E.buildScoreReasons(r5).some(x=>x.kind==='note'&&x.text.includes('2nm至5nm')&&!x.text.includes('20%')));
   console.log(`RESULT: ${pass} passed, ${fail} failed`);if(fail)process.exit(1);
 })();
