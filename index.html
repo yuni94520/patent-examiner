@@ -1721,7 +1721,7 @@ const CAP_REASON_ZH={
   CORE_GAP_REQUIRES_INFERENCE_OR_COMBINATION:'核心差異需靠推論或結合其他引證，直接相似度封頂 65'
 };
 function buildScoreReasons(r){
-  const els=(r.elements||r.element_matches||[]).map(e=>({text:compressClaimElement(e.text)||e.text,evidence:e.evidence||'',s:Number(e.prompt_score??(e.score*100))||0}));
+  const els=(r.elements||r.element_matches||[]).map(e=>({text:compressClaimElement(e.text)||e.text,evidence:e.evidence||'',s:Number(e.prompt_score??(e.score*100))||0,order:e.order_reversal||null}));
   const out=[],clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s;};
   const xs=r.examiner_scale;
   if(xs)out.push({kind:'verdict',text:`預測：${xs.label}（審查官尺度 ${xs.score} 分，區間 ${xs.band}）`});
@@ -1732,6 +1732,9 @@ function buildScoreReasons(r){
     if(best&&best.s>=45)out.push({kind:'match',text:`最強對應：「${clip(best.text,26)}」↔ 引證「${clip(best.evidence,40)}」（${best.s.toFixed(0)} 分）`});
     for(const e of els.filter(e=>e.s<45).sort((a,b)=>a.s-b.s).slice(0,2))out.push({kind:'missing',text:`找不到：「${clip(e.text,30)}」（最佳段落僅 ${e.s.toFixed(0)} 分）`});
   }
+  const rv=els.filter(e=>e.order);
+  if(rv.length)out.push({kind:'penalty',text:`語意順序 ${ORDER_SCORE[Math.min(rv.length,ORDER_SCORE.length-1)]}／100：${rv.length} 個特徵順序顛倒，總分按此比例扣`});
+  for(const e of rv.slice(0,2))out.push({kind:'missing',text:`${ORDER_TYPE_ZH[e.order.type]}顛倒：本案「${clip(e.order.claim,34)}」↔ 引證「${clip(e.order.evidence,40)}」`});
   const diff=els.flatMap(e=>quantityDifferences(e.text,e.evidence).map(q=>q.raw));
   if(diff.length)out.push({kind:'note',text:`數值不同（${clip([...new Set(diff)].join('、'),40)}），依設定視為滿分；屬簡單變更（進步性），不宜以新穎性核駁`});
   for(const c of (r.prompt_policy?.cap_reasons||[]))if(r.prompt_policy.hard_cap===c.cap)out.push({kind:'cap',text:CAP_REASON_ZH[c.id]||`${c.id}，封頂 ${c.cap}`});
@@ -1746,10 +1749,98 @@ function renderReasonsHtml(list,limit=99){
   const icon={verdict:'◆',coverage:'●',match:'✓',missing:'✕',cap:'▲',penalty:'−',vector:'≈',note:'!'};
   return list.slice(0,limit).map(x=>`<div class="reason ${x.kind}"><span class="ri">${icon[x.kind]||'•'}</span><span>${esc(x.text)}</span></div>`).join('');
 }
+// ═══════════════════════════════════════
+// v4.5.5 語意順序維度（審查官 2026-12-19 提議）：平常滿分，只有確認順序顛倒才扣。
+// 檢查三種關係：誰傳給誰、誰先誰後、誰大於誰。兩端與標的都對得上、且引證全文沒有任何正向記載，才算顛倒；
+// 看不出來一律視為滿分。空間配置（上下左右）與帶單位的數值屬簡單變更，不檢查。
+// ═══════════════════════════════════════
+const ORDER_SCORE=Object.freeze([100,69,55]); // 0／1／2 個以上要件顛倒；與「缺一個核心要件 69、兩個以上 55」同尺度
+const _zre=(src,f='')=>new RegExp(zhCanon(src),f);
+const _ZV='(?:傳送|發送|傳輸|傳遞|輸出|提供|回報|回傳|轉發|分配|通知|廣播)';
+const ORDER_ZH=[
+  [_zre('^(.+?)(?:接收|收到|取得|獲得)(?:來自於|來自|由)(.+?)(?:之|的|所傳送|所發送|傳送|發送)(.+)$'),m=>({src:m[2],dst:m[1],obj:m[3]})],
+  [_zre('^(.+?)(?:自|從)(?!動|身)(.+?)(?:接收|收到|取得|獲得)(.+)$'),m=>({src:m[2],dst:m[1],obj:m[3]})],
+  [_zre(`^(.+?)(?:將|把)(.+?)${_ZV}(?:至|到|給|予|往)(.+)$`),m=>({src:m[1],dst:m[3],obj:m[2]})],
+  [_zre(`^(.+?)(?:向|對)(.+?)${_ZV}(.+)$`),m=>({src:m[1],dst:m[2],obj:m[3]})],
+  [_zre(`^(.+?)由(.+?)${_ZV}(?:至|到|給|予|往)(.+)$`),m=>({src:m[2],dst:m[3],obj:m[1]})],
+  [_zre(`^(.+?)${_ZV}(.+?)(?:至|到|給|予|往)(.+)$`),m=>({src:m[1],dst:m[3],obj:m[2]})]
+];
+const _EV='(?:transmit|send|forward|provid|report|deliver|output|allocat|broadcast)(?:t?ing|e?s|e)?';
+const ORDER_EN=[
+  [/^(.*?)\b(?:is|are|being|was|were)\s+(?:transmitted|sent|forwarded|provided|reported|delivered)\s+(?:from|by)\s+(.+?)\s+to\s+(.+)$/,m=>({src:m[2],dst:m[3],obj:m[1]})],
+  [/^(.*?)\breceiv(?:es|e|ing|ed)\b(.+?)\bfrom\s+(.+)$/,m=>({src:m[3],dst:m[1]+' '+(/\bby\b/.test(m[2])?m[2]:''),obj:m[2]})],
+  [new RegExp(`^(.*?)\\b${_EV}\\b(.+?)\\bto\\s+(.+)$`),m=>({src:m[1]+' '+(/\bby\b/.test(m[2])?m[2]:''),dst:m[3],obj:m[2]})]
+];
+const _CMP=_zre('^(.+?)(不?)(?:(高於|大於|超過|多於)|(低於|小於|少於))(.+)$');
+const _NEG=_zre('不|未|無法|禁止|並非|not\\b|without\\b','i');
+function orderRelations(text){
+  const out=[],trim=x=>String(x).replace(_zre('^(?:其中|以及|並|且|又|再|當|若|如果|於|在|由|使)+'),'').replace(_zre('(?:根據|依據|基於|依照|時|之後|以後).*$'),'').trim();
+  const push=(type,a,b,obj='')=>{a=trim(a);b=trim(b);if(a&&b)out.push({type,a,b,obj:String(obj),text:null});};
+  // PDF 硬換行：句子未結束就接回；段號開頭視為新句。
+  const joined=_qtyText(text).replace(/\r/g,'').replace(/([^。；;！？!?.\n])\n(?!\s*(?:\n|【|\[\d))\s*/g,(m,p,i,t)=>p+joinWrappedLines(p,t.slice(i+m.length,i+m.length+1)));
+  for(const sent of joined.split(/[。；;！？!?\n]|\.(?=\s|$)/)){
+    const n0=out.length;
+    if(/[一-鿿]/.test(sent)){
+      const z=zhCanon(sent).replace(/\s+/g,'');
+      for(const c of z.split(/[,，、:：]/)){
+        if(c.length>160)continue;
+        for(const [re,f] of ORDER_ZH){const m=c.match(re);if(m){const r=f(m);push('flow',r.src,r.dst,r.obj);break;}}
+        if(!_NEG.test(c.replace(_zre('不(?:低|高|大|小|少|超|多)','g'),''))&&!quantityRanges(c).length){
+          const k=c.match(_CMP);if(k){const y=k[5].replace(_zre('時.*$'),'');if(!!k[3]!==!!k[2])push('gt',k[1],y);else push('gt',y,k[1]);}
+        }
+      }
+      let m;
+      if((m=z.match(_zre('^(?:[^,，]{0,12}[,，])?(?:先|首先)(.{3,40}?)[,，]?(?:再|接著|然後|隨後|之後)(.{3,60})$'))))out.push({type:'step',a:m[1],b:m[2],obj:''});
+      else if((m=z.match(_zre('^(?:於|在)?(.{3,40}?)(?:之後|以後)[,，]?(.{3,60})$'))))out.push({type:'step',a:m[1],b:m[2],obj:''});
+      else if((m=z.match(_zre('^(?:於|在)?(.{3,40}?)(?:之前|以前)[,，]?(.{3,60})$'))))out.push({type:'step',a:m[2],b:m[1],obj:''});
+    }else{
+      const e=sent.toLowerCase().replace(/,/g,' ').replace(/\s+/g,' ').trim();let m;
+      for(const part of e.split(/\b(?:and then|when|if|in response to|based on|according to|after|before)\b/))if(part.length<=400)for(const [re,f] of ORDER_EN){const k=part.match(re);if(k){const r=f(k);push('flow',r.src,r.dst,r.obj);break;}}
+      if(!/\bnot\b/.test(e)&&!quantityRanges(e).length){
+        if((m=e.match(/\b(.{3,60}?)\s+(?:is\s+|are\s+)?(?:greater|higher|larger|more) than\s+(.{3,40}?)(?=\s+(?:the|then|and)\b|$)/))||(m=e.match(/\b(.{3,60}?)\s+exceeds\s+(.{3,40}?)(?=\s+(?:the|then|and)\b|$)/)))push('gt',m[1],m[2]);
+        else if((m=e.match(/\b(.{3,60}?)\s+(?:is\s+|are\s+)?(?:less|lower|smaller|below)(?: than)?\s+(.{3,40}?)(?=\s+(?:the|then|and)\b|$)/)))push('gt',m[2],m[1]);
+      }
+      if((m=e.match(/^after\s+(.{5,60}?)\s+(the .{5,80})$/)))out.push({type:'step',a:m[1],b:m[2],obj:''});
+      else if((m=e.match(/^(.{5,80}?)\s+after\s+(.{5,80})$/)))out.push({type:'step',a:m[2],b:m[1],obj:''});
+      else if((m=e.match(/^(.{5,80}?)\s+before\s+(.{5,80})$/)))out.push({type:'step',a:m[1],b:m[2],obj:''});
+    }
+    for(let i=n0;i<out.length;i++){const r=out[i];r.text=sent.trim();for(const k of ['a','b','obj'])r[k]={t:r[k],zh:zhGramSet(r[k]),en:enTermSet(r[k]),no:(zhCanon(r[k]).match(/第[一二三四五六七八九十\d]+/)||r[k].match(/\b(?:first|second|third|fourth)\b/)||[''])[0].replace('first','第一').replace('second','第二').replace('third','第三').replace('fourth','第四')};}
+  }
+  return out;
+}
+// 字面相近但意思相反的詞：一邊有甲、另一邊有乙就不是同一標的（上行控制資訊 ≠ 下行控制資訊）。
+const ORDER_ANTONYMS=[['上行|上傳|uplink','下行|下傳|downlink'],['輸入|input','輸出|output'],['請求|request','回應|響應|確認|response|acknowledg'],['讀取|read','寫入|write'],['發送端|傳送端|transmitter','接收端|receiver'],['加密|encrypt','解密|decrypt'],['編碼|encod','解碼|decod'],['來源|source','目的|目標|destination|target']].map(p=>p.map(x=>_zre(x,'i')));
+function _opposed(x,y){return ORDER_ANTONYMS.some(([p,q])=>{const a=[p.test(x),q.test(x)],b=[p.test(y),q.test(y)];return (a[0]&&!a[1]&&b[1]&&!b[0])||(a[1]&&!a[0]&&b[0]&&!b[1]);});}
+// 標的須涵蓋本案標的至少一半用詞，避免引證只寫「資訊」就對上「下行控制資訊」。
+function _objMatch(c,e){
+  if(_termMatch(c,e)<0.6)return false;
+  const cov=(A,B)=>{if(!A.size)return 0;let h=0;for(const k of A)if(B.has(k))h++;return h/A.size;};
+  return Math.max(cov(c.zh,e.zh),cov(c.en,e.en))>=0.5;
+}
+function _termMatch(x,y){
+  if((x.no&&y.no&&x.no!==y.no)||_opposed(x.t,y.t))return 0;
+  const cov=(A,B)=>{if(!A.size||!B.size)return 0;let h=0;for(const k of A)if(B.has(k))h++;return h/Math.min(A.size,B.size);};
+  return Math.max(cov(x.zh,y.zh),cov(x.en,y.en));
+}
+// 回傳 null（正常或無法判斷）或 {type,claim,evidence}（確認顛倒）。
+function orderReversal(element,citationRelations){
+  const ok=0.6;
+  for(const r of orderRelations(element)){
+    if(_termMatch(r.a,r.b)>=ok)continue;               // 兩端分不開就不判
+    if(r.type==='flow'&&!r.obj.zh.size&&!r.obj.en.size)continue;
+    const same=citationRelations.filter(e=>e.type===r.type&&(r.type!=='flow'||_objMatch(r.obj,e.obj)));
+    const fwd=e=>Math.min(_termMatch(r.a,e.a),_termMatch(r.b,e.b)),rev=e=>Math.min(_termMatch(r.a,e.b),_termMatch(r.b,e.a));
+    if(same.some(e=>fwd(e)>=ok))continue;              // 有任何正向記載就採正向
+    const hit=same.find(e=>rev(e)>=ok);
+    if(hit)return {type:r.type,claim:r.text,evidence:hit.text};
+  }
+  return null;
+}
+const ORDER_TYPE_ZH={flow:'傳送方向',step:'步驟先後',gt:'大小關係'};
 async function evaluateElements(claim,citation){
   const els=splitClaimElements(claim);
   const src=(els.length?els:[claim]).slice(0,24);
-  const elements=[];
+  const elements=[],citRel=orderRelations(citation);
   for(let i=0;i<src.length;i++){
     const text=src[i];
     const m=await bestEvidence(text,citation);
@@ -1762,6 +1853,7 @@ async function evaluateElements(claim,citation){
       semantic_source:m.semantic_source||'fallback',
       evidence:m.evidence,
       top3:m.top3||[],
+      order_reversal:orderReversal(text,citRel),
       query_expansions:m.queries||[text]
     });
   }
@@ -1928,7 +2020,10 @@ async function evaluatePair(claim,citation){
         requiresCombination:v4Shadow?.combination_gate==='needs_examiner_confirmation'
       })
     : {final_score:legacyFinal,tier:tierOf(legacyFinal),base_score:raw,hard_cap:100,penalty_total:0,cap_reasons:[],version:'fallback'};
-  const final=promptPolicy.final_score;
+  // 語意順序維度：平常 100（不影響分數），確認顛倒時按比例扣。
+  const reversed=elem.elements.map(e=>!!e.order_reversal),reversedCount=reversed.filter(Boolean).length;
+  const orderScore=ORDER_SCORE[Math.min(reversedCount,ORDER_SCORE.length-1)];
+  const final=reversedCount?+(promptPolicy.final_score*orderScore/100).toFixed(1):promptPolicy.final_score;
   const promptElements=elem.elements.map((e,i)=>({...e,prompt_score:+policyElementScores[i].toFixed(1)}));
   const promptAvg=policyElementScores.length?policyElementScores.reduce((a,b)=>a+b,0)/policyElementScores.length:0;
   const promptMin=policyElementScores.length?Math.min(...policyElementScores):0;
@@ -1954,10 +2049,12 @@ async function evaluatePair(claim,citation){
     structure_process_score:+structureProcessScore.toFixed(1),
     feature_vector:{...features,prompt_component:+componentScore.toFixed(1),prompt_process:+processScore.toFixed(1),prompt_cap:promptPolicy.hard_cap,prompt_penalty:promptPolicy.penalty_total},
     prompt_policy:promptPolicy,
-    examiner_scale:(typeof window!=='undefined'&&window.ExaminerScale)?window.ExaminerScale.score(policyElementScores):null,
+    order_score:orderScore,
+    order_reversed_count:reversedCount,
+    examiner_scale:(typeof window!=='undefined'&&window.ExaminerScale)?window.ExaminerScale.score(policyElementScores.map((x,i)=>reversed[i]?0:x)):null,
     v4_shadow:v4Shadow,
     gate,
-    tier:promptPolicy.tier
+    tier:reversedCount?tierOf(final):promptPolicy.tier
   };
 }
 let _lastR=null,_hist=[];
@@ -2034,7 +2131,7 @@ Scoring version = ${SCORING_VERSION}`;
     const more=(e.top3||[]).slice(1).map((x,i)=>`Top ${i+2} ${Math.round(x.score*100)}% | sem ${Math.round((x.semantic||0)*100)} | lex ${Math.round((x.lexical||0)*100)} | concept ${Math.round((x.concept||0)*100)} | sparse ${Math.round((x.sparse||0)*100)} · ${x.text}`).join('\n');
     return `<div class="elem-row-v35"><div class="elem-top-v35"><div class="elem-idx">${e.index}</div><div class="elem-text" title="${esc(e.text)}">${esc(e.text)}</div><div class="elem-bar-bg"><div class="elem-bar-fill" style="width:${pct}%;background:${c}"></div></div><div class="elem-pct" style="color:${c}">${pct}%</div></div><div class="ev-sent" title="${esc((e.evidence||'')+(more?'\n\n'+more:''))}">${esc(e.evidence)}</div></div>`;
   }).join('');
-  document.getElementById('dimRows').innerHTML=ATTRS.map((a,i)=>{const p=Math.round(r.sims[i]*100),c=p>=60?'#34d399':p>=35?'#f5a623':'#f87171';return `<div class="dim-row"><div class="dim-name">${a.name}</div><div class="dim-w">${Math.round(a.weight*100)}%</div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr">${(r.sims[i]*a.weight*100).toFixed(1)}</div></div>`;}).join('');
+  document.getElementById('dimRows').innerHTML=ATTRS.map((a,i)=>{const p=Math.round(r.sims[i]*100),c=p>=60?'#34d399':p>=35?'#f5a623':'#f87171';return `<div class="dim-row"><div class="dim-name">${a.name}</div><div class="dim-w">${Math.round(a.weight*100)}%</div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr">${(r.sims[i]*a.weight*100).toFixed(1)}</div></div>`;}).join('')+(()=>{const p=r.order_score??100,c=p===100?'#34d399':'#f87171';return `<div class="dim-row"><div class="dim-name">語意順序</div><div class="dim-w">扣分項</div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr">${p===100?'正常':r.order_reversed_count+' 項顛倒'}</div></div>`;})();
   document.getElementById('vfyRow').classList.add('vis');const vb=document.getElementById('vfyBadge');vb.className='vfy-badge';vb.textContent='';const ex=(dbLoad().cases||[]).find(c=>c.id===pid);if(ex&&(ex.label===0||ex.label===1)){vb.className='vfy-badge '+(ex.label===1?'sep':'non');vb.textContent=ex.label===1?'✅ 相關':'❌ 不相關';}
   document.getElementById('dbPanel').classList.add('vis');document.getElementById('auditPanel').classList.add('vis');
 }

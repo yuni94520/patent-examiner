@@ -54,9 +54,11 @@ ok('同義詞超過5個會報錯',!SF.validate(good.replace('(排程 OR scheduli
 // 5. 相似度打分程式碼鎖定：與改版前備份逐字相同
 // 2026-12-15 審查官核可改版（v4.2→v4.3 判例訓練）：鎖定基準為 v4.3 快照；再改需另經核可並建立新快照。
 const before=fs.readFileSync(path.join(root,'harness-kit','backups','20261215T0900Z-v4.3','index.html'),'utf8');
+// 2026-12-19 審查官提議「語意順序」維度：只有 evaluatePair 改鎖新快照，其餘仍鎖 v4.3。
+const orderSnap=fs.readFileSync(path.join(root,'harness-kit','backups','20261219T0840Z-v4.5.5-order','index.html'),'utf8');
 const sha=s=>crypto.createHash('sha256').update(s||'').digest('hex');
 for(const fn of ['compute8D','evaluatePair','refitCalib','pava','extractAttrs','tfidf','scorePair','bestEvidence','normTxt','evidenceFeatures','passageEvidenceFeatures']){
-  const a=extractFn(before,fn),b=extractFn(html,fn);
+  const a=extractFn(fn==='evaluatePair'?orderSnap:before,fn),b=extractFn(html,fn);
   if(a===null&&b===null)continue;
   ok('打分函式未改動：'+fn,sha(a)===sha(b));
 }

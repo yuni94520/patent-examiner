@@ -60,5 +60,58 @@ const eq=(n,a,b)=>ok(`${n}：${JSON.stringify(a)}`,JSON.stringify(a)===JSON.stri
   eq('數值差異提醒',[qd('厚度2nm至5nm','厚度200nm'),qd('厚度2nm至5nm','厚度0.003μm'),qd('厚度2nm','沒有數值'),qd('濃度1×10^18cm-3','濃度5e19 cm^-3'),qd('以5G及3GPP通訊','以4G通訊')],[1,0,0,1,0]);
   const r5=await score('閘極介電層之厚度為200nm。\n\n通道層之鍺濃度為25%。\n\n源極區鄰接該通道層。');
   ok('原因列出數值不同',E.buildScoreReasons(r5).some(x=>x.kind==='note'&&x.text.includes('2nm至5nm')&&!x.text.includes('20%')));
+
+  // 6. 語意順序維度：平常滿分，確認顛倒才扣。每列＝[名稱, 請求項, 引證, 應判類型（null＝不得扣）]
+  const t=(n,c,d,w)=>{const r=g('orderReversal')(c,g('orderRelations')(d));eq('順序 '+n,r?r.type:null,w);};
+  const ca='當通道品質高於第一閾值時，由該使用者設備將排程請求傳送至該基地台',cb='由使用者設備接收來自基地台之下行控制資訊',cc='由該基地台根據該排程請求分配上行資源予該使用者設備';
+// 顛倒
+  t('將至 反',ca,'通道品質高於第一閾值時，基地台將排程請求傳送至使用者設備。','flow');
+  t('接收 反',cb,'基地台接收來自使用者設備之下行控制資訊。','flow');
+  t('自..接收 反',cb,'基地台自使用者設備接收下行控制資訊。','flow');
+  t('分配 反',cc,'使用者設備分配上行資源予基地台。','flow');
+  t('向 反',ca,'基地台向使用者設備發送排程請求。','flow');
+  t('被動 反',ca,'排程請求由基地台傳送至使用者設備。','flow');
+  t('高低 反',ca,'當通道品質低於第一閾值時，使用者設備將排程請求傳送至基地台。','gt');
+  t('步驟 反','於形成閘極結構之後，沉積源極金屬層','於沉積源極金屬層之後，形成閘極結構。','step');
+  t('先再 反','先進行訊號解調，再進行通道估計','首先進行通道估計，然後進行訊號解調。','step');
+  t('英文 反',ca,'The base station transmits a scheduling request to the user equipment.','flow');
+  t('英文接收 反',cb,'The base station receives downlink control information from the user equipment.','flow');
+  t('英英 反','transmitting, by the user equipment, a scheduling request to the base station','The base station transmits the scheduling request to the user equipment.','flow');
+  t('英文 高低反',ca,'When the channel quality is lower than a first threshold, the user equipment waits.','gt');
+  t('序號 反','第一裝置將驗證金鑰傳送至第二裝置','第二裝置將驗證金鑰傳送至第一裝置。','flow');
+// 不得扣
+  t('接收=傳送 同向',cb,'基地台將下行控制資訊傳送至使用者設備。',null);
+  t('同向 向',ca,'使用者設備向基地台發送排程請求，通道品質大於第一閾值。',null);
+  t('被動 同向',ca,'排程請求由使用者設備傳送至基地台。',null);
+  t('不同標的',ca,'基地台將下行控制資訊傳送至使用者設備。',null);
+  t('兩向皆有',ca,'基地台將排程請求傳送至使用者設備。使用者設備將排程請求傳送至基地台。',null);
+  t('雙重否定','通道品質高於第一閾值','通道品質不低於第一閾值。',null);
+  t('互換同義','通道品質高於第一閾值','第一閾值小於通道品質。',null);
+  t('低於時不傳送',ca,'當通道品質低於第一閾值時不傳送排程請求，使用者設備持續監測。',null);
+  t('兩分支',ca,'當通道品質高於第一閾值時傳送。當通道品質低於第一閾值時等待。',null);
+  t('數值單位','厚度大於5nm之介電層','介電層之厚度小於5nm。',null);
+  t('配置 上下','源極層位於通道層上方','通道層位於源極層上方。',null);
+  t('步驟 同向','於形成閘極結構之後，沉積源極金屬層','先形成閘極結構，再沉積源極金屬層。',null);
+  t('之前 同義','於形成閘極結構之後，沉積源極金屬層','於沉積源極金屬層之前，形成閘極結構。',null);
+  t('英文 同向',ca,'The user equipment transmits a scheduling request to the base station.',null);
+  t('英文 被動同向',ca,'The scheduling request is transmitted from the user equipment to the base station.',null);
+  t('英文 receive 同向',ca,'The base station receives a scheduling request from the user equipment.',null);
+  t('省略主詞',cb,'接收下行控制資訊並解碼。',null);
+  t('無關','一記憶體陣列，其具有複數個記憶體胞元','基地台將排程請求傳送至使用者設備。',null);
+  t('上下行不同',cb,'使用者設備將上行控制資訊傳送至基地台。',null);
+  t('只寫資訊',cb,'使用者設備將資訊傳送至基地台。',null);
+  t('請求與回應',ca,'基地台將排程回應傳送至使用者設備。',null);
+  t('英 上行',cb,'The user equipment transmits uplink control information to the base station.',null);
+  t('不高於 反','通道品質高於第一閾值','通道品質不高於第一閾值。','gt');
+  t('裝置序號不同',  '第一節點將驗證金鑰傳送至第二節點','第三節點將驗證金鑰傳送至第一節點。',null);
+
+  t('PDF 硬換行 同向',ca,'使用者設\n備將排程請\n求傳送至基地\n台。',null);t('PDF 硬換行 反',ca,'基地\n台將排程請\n求傳送至使用者設\n備。','flow');
+  const good=await E.evaluatePair(C,D),sw=D.replace(/使用者設備/g,'@').replace(/基地台/g,'使用者設備').replace(/@/g,'基地台'),bad=await E.evaluatePair(C,sw);
+  const one=await E.evaluatePair(C,D.replace('高於','低於'));
+  ok('正向：順序 100、分數不受影響',good.order_score===100&&good.final_score===good.prompt_policy.final_score);
+  ok(`一項顛倒：順序 69、總分 ${one.final_score}`,one.order_score===69&&one.final_score<=69&&one.examiner_scale.outcome!=='novelty'&&one.tier==='L');
+  ok(`全部互換：順序 55、總分 ${bad.final_score}`,bad.order_score===55&&bad.final_score<=55);
+  ok('兩種方向都有記載時不扣',(await E.evaluatePair(C,sw+'\n\n'+D)).order_score===100);
+  ok('原因寫明顛倒',E.buildScoreReasons(bad).some(x=>x.text.startsWith('傳送方向顛倒')));
   console.log(`RESULT: ${pass} passed, ${fail} failed`);if(fail)process.exit(1);
 })();

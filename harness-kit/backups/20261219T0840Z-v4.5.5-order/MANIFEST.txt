@@ -1,0 +1,4 @@
+date: 2026-12-19
+original path: index.html
+source commit: 4e06104 加語意順序維度後
+reason: evaluatePair 新鎖定基準（審查官提議並要求加入順序扣分）
