@@ -619,7 +619,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.5.4</span>
+  <span class="logo-ver">v4.5.5</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -1626,10 +1626,12 @@ async function bestEvidence(element,citation){
 // ═══════════════════════════════════════
 const SUMMARY_LEAD_RE=/^(?:[；;，,、：:\s]|以及|及|且|並且|並|而|其中|其特徵在於|特徵在於|包括|包含|具有|該等|該|所述|此|一種|一個|一)+/;
 // 從 PDF／公報複製的請求項常有硬換行（字被切成兩行），也夾著頁碼頁尾：先接回，避免一個特徵被拆成兩半。
+// 接回硬換行：中文直接相連，英文／數字補空白（避免 downlink＋control 黏成一字），行尾連字號不補。
+function joinWrappedLines(prev,next){return /[!-,.-~]$/.test(prev)&&/^[A-Za-z0-9(]/.test(next)?' ':'';}
 function normalizeClaimInput(text=''){
   return String(text).replace(/\r/g,'')
     .replace(/第\s*\d+\s*頁[，,]?\s*共\s*\d+\s*頁[^\n]*/g,'')
-    .replace(/\n(?!\s*(?:[【\[]\s*請求項|請求項\s*\d|\d+\s*[.．、]\s|(?:What is claimed|Claims?)\b))\s*/g,'')
+    .replace(/\n(?!\s*(?:[【\[]\s*請求項|請求項\s*\d|\d+\s*[.．、]\s|(?:What is claimed|Claims?)\b))\s*/g,(m,i,t)=>joinWrappedLines(t.slice(0,i).slice(-1),t.slice(i+m.length,i+m.length+1)))
     .replace(/[ \t]{2,}/g,' ').trim();
 }
 function compressClaimElement(s,max=60){
@@ -2172,19 +2174,31 @@ document.addEventListener('input',e=>{if(e.target&&e.target.id==='mCits'){clearT
 // Batch goal: rank documents worth opening, NOT decide anticipation.
 // Detailed single-document mode above keeps the strict Element-Min gate.
 // ═══════════════════════════════════════
+// 依附關係：回傳所引用的請求項號（只收號碼小於本項者）。「如請求項1至3中任一項」→[1,2,3]。
+// 以引用方式記載的他類請求項（例：執行如請求項1之方法的裝置）單獨評分會漏掉被引用的要件，故一併視為依附。
+const CLAIM_REF_RE=/(?:請求項|申請專利範圍)\s*(?:第\s*)?(\d+(?:\s*項)?(?:\s*(?:(?:至|到|或|及|和|與|、|~|-|–)\s*(?:請求項\s*)?(?:第\s*)?\d+|,\s*(?:請求項\s*)?(?:第\s*)?\d+(?=\s*(?:項|至|到|或|及|和|與|、|,|之|所述|中|任)))(?:\s*項)?)*)|\bclaims?\s+(\d+(?:\s*(?:(?:,\s*(?:or|and)|to|through|or|and|-|–)\s*(?:claims?\s+)?\d+|,\s*\d+(?=\s*(?:,|or\b|and\b|to\b|-|–))))*)/gi;
+function claimDependencies(body,own){
+  const deps=new Set(),max=Number(own)||Infinity;
+  for(const m of String(body).normalize('NFKC').matchAll(CLAIM_REF_RE)){
+    const list=m[1]||m[2];
+    for(const r of list.matchAll(/(\d+)(?:\D*?(?:至|到|~|-|–|to|through)\D*?(\d+))?/gi)){
+      const a=Number(r[1]),b=r[2]?Math.min(Number(r[2]),a+200):a;
+      for(let k=a;k<=b;k++)if(k>0&&k<max)deps.add(k);
+    }
+  }
+  return [...deps].map(String);
+}
 function parseClaimSet(text=''){
   const raw=String(text).replace(/\r/g,'\n').trim();
   const re=/(?:【\s*請求項\s*(\d+)\s*】|\[\s*Claim\s*(\d+)\s*\]|(?:^|\n)\s*Claim\s+(\d+)\s*[:：.]?)/gi;
   const ms=[...raw.matchAll(re)];
-  if(!ms.length)return [{number:'1',text:raw,dependent_on:null,is_independent:true}];
+  if(!ms.length)return [{number:'1',text:raw,dependent_on:null,depends_on:[],is_independent:true}];
   const claims=[];
   for(let i=0;i<ms.length;i++){
     const n=ms[i][1]||ms[i][2]||ms[i][3]||String(i+1);
     const body=raw.slice(ms[i].index+ms[i][0].length,i+1<ms.length?ms[i+1].index:raw.length).trim();
-    const depZh=body.match(/如\s*請求項\s*(\d+)\s*所述|依(?:據)?\s*請求項\s*(\d+)/);
-    const depEn=body.match(/(?:according to|of)\s+claim\s+(\d+)/i);
-    const dep=(depZh&&(depZh[1]||depZh[2]))||(depEn&&depEn[1])||null;
-    claims.push({number:String(n),text:body,dependent_on:dep,is_independent:!dep});
+    const deps=claimDependencies(body,n);
+    claims.push({number:String(n),text:body,dependent_on:deps[0]||null,depends_on:deps,is_independent:!deps.length});
   }
   return claims.filter(c=>c.text);
 }
@@ -2200,14 +2214,38 @@ function buildClaimProfiles(text=''){
     elements:splitClaimElements(c.text),
     concepts:extractScreenConcepts(c.text),
     numerics:extractNumericFeatures(c.text),
-    related_dependents:claims.filter(d=>!d.is_independent&&String(d.dependent_on)===String(c.number)).slice(0,3)
+    related_dependents:claims.filter(d=>!d.is_independent&&d.depends_on.includes(String(c.number))).slice(0,3)
   }));
+}
+// 段落長度上限：覆蓋率只看字有沒有出現，段落越長越容易「什麼都找得到」。
+// 沒有空白行的全文（PDF 貼上）若整篇算一段，無關文獻也會得高分；超過上限就切成有重疊的小段，不丟棄內容。
+const PASSAGE_MAX=1200,CHUNK_ZH=300,CHUNK_EN=800;
+function chunkLongPassage(text){
+  const flat=String(text).split(/\n+/).map(x=>x.trim()).filter(Boolean).reduce((a,b)=>a?a+joinWrappedLines(a.slice(-1),b)+b:b,'').replace(/[ \t]+/g,' ');
+  const size=(flat.match(/[一-鿿]/g)||[]).length/Math.max(1,flat.length)>=0.2?CHUNK_ZH:CHUNK_EN,overlap=Math.round(size/4);
+  const units=[];
+  for(const u of flat.split(/(?<=[。！？!?；;])\s*|(?<=\.)\s+|(?=【\d{4,5}】|\[\d{4,5}\])/)){
+    if(!u)continue;
+    if(u.length<=size)units.push(u);else for(let i=0;i<u.length;i+=size-overlap){units.push(u.slice(i,i+size));if(i+size>=u.length)break;}
+  }
+  const out=[];let cur=[],len=0;
+  for(const u of units){
+    if(len&&len+u.length>size){
+      out.push(cur.join(' '));
+      const keep=[];let k=0;while(cur.length&&k+cur.at(-1).length<=overlap){const t=cur.pop();keep.unshift(t);k+=t.length;}
+      cur=k+u.length<=size?keep:[];len=cur.reduce((n,x)=>n+x.length,0);
+    }
+    cur.push(u);len+=u.length;
+  }
+  if(cur.length)out.push(cur.join(' '));
+  return out;
 }
 function splitCitationPassages(text=''){
   const raw=String(text).replace(/\r/g,'\n').trim();
   const passages=[],seen=new Set();
-  const add=(s,kind='paragraph')=>{
-    s=String(s||'').replace(/\s+/g,' ').trim();
+  const add=(raw,kind='paragraph')=>{
+    const s=String(raw||'').replace(/\s+/g,' ').trim();
+    if(s.length>PASSAGE_MAX){chunkLongPassage(raw).forEach(x=>add(x,'chunk'));return;}
     if(s.length<24)return;
     const key=normTxt(s).slice(0,500);
     if(seen.has(key))return;seen.add(key);
@@ -2420,10 +2458,13 @@ const BATCH_VECTOR_WEIGHT=0.5;
 // v4.5 P6：載入外部詞庫時改用成對排序模型學到的權重（final/100 + 1.93×vnorm；巢狀留一案 Top-1 72→76、Top-3 89→92）。
 // 沒有載入詞庫時 P6 學到的權重與 0.5 差不到 1 件，維持 0.5。
 const BATCH_VECTOR_WEIGHT_EXT=1.93;
+// 向量差距的最小分母：整批向量分數只差一兩分時，不把它放大成 0 與 1（否則 20 分可排在 90 分前面）。
+// 差距 ≥20 分的批次與原本 min-max 完全相同，判例驗證過的權重不受影響。
+const BATCH_VECTOR_MIN_SPAN=20;
 function fuseBatchRanking(out){
   const vs=out.map(r=>r.summary_vector?.score).filter(Number.isFinite);
   const lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):0;
-  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/(hi-lo):0;r.rank_score=+(r.final_score/100+(_EXT_LEX_ACTIVE?BATCH_VECTOR_WEIGHT_EXT:BATCH_VECTOR_WEIGHT)*r.vector_norm).toFixed(4);}
+  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/Math.max(hi-lo,BATCH_VECTOR_MIN_SPAN):0;r.rank_score=+(r.final_score/100+(_EXT_LEX_ACTIVE?BATCH_VECTOR_WEIGHT_EXT:BATCH_VECTOR_WEIGHT)*r.vector_norm).toFixed(4);}
   [...out].sort((a,b)=>(b.summary_vector?.score||0)-(a.summary_vector?.score||0)).forEach((r,i)=>r.vector_rank=i+1);
   out.sort((a,b)=>b.rank_score-a.rank_score||b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
   return out;

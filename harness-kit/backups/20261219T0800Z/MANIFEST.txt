@@ -1,0 +1,4 @@
+date: 2026-12-19
+source commit: 9c6c410 (main, v4.5.4)
+original paths: index.html, sw.js, backend-tests/test_summary_vector.js
+reason: v4.5.5 修正相似度漏洞（引證切段、附屬項辨識、英文換行黏字、批次排名離群值）前備份
