@@ -635,7 +635,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.6.0</span>
+  <span class="logo-ver">v4.7.0</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -657,7 +657,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <h4>03 分析細節</h4>
     <p>首屏只顯示分數。點分數下方的「[+] 分析細節」，可以看等級、審查官尺度、預測核駁類型、分數原因、請求項摘要，以及排序分數、S／X／U 驗證、元件證據、8D 結構四層明細。</p>
     <h4>04 批量引證</h4>
-    <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依相似度分數加上摘要向量；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
+    <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依「與請求項的接近度」：本批引證都有的通用詞幾乎不加分，少數引證才有的關鍵詞加分最多，所以第一名的分數不一定最高；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
     <h4>05 審查官確認</h4>
     <p>單篇結果下方可按「確認為相關引證」或「確認不相關」，紀錄會存在這台電腦的瀏覽器，頁面最下方「驗證紀錄與稽核留痕」可匯出。</p>
     <p><b>我的分數：</b>單篇在結果下方填，批量則展開該列填。只記錄，不影響系統打分。頁面最下方可「一鍵匯出全部」，或按「複製，貼到試算表」貼進你的打分紀錄表。瀏覽器空間快滿時，頁面上方會提醒。</p>
@@ -1044,6 +1044,7 @@ details.records .db-panel{margin:0 0 1rem;}
 <script src="learned-lexicon.js"></script>
 <script src="vocab.js"></script>
 <script src="score-api.js"></script>
+<script src="citation-ranker.js"></script>
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
 <script src="case-identity.js"></script>
@@ -1721,6 +1722,29 @@ async function summaryVectorScores(summary,citationTexts){
   const q=weigh(termVector(summary.zh_full||summary.zh));
   return reps.map(rep=>({score:+(cos(q,weigh(termVector(rep)))*100).toFixed(1),source:'local',representative:rep}));
 }
+// 一次正規化整段文字再切回單句，避免重疊段落重複做中譯英（全文引證時最耗時的一步）。
+const RANK_SEP='\u241E';
+function sentenceTermVectors(sentences){
+  if(!sentences.length)return [];
+  const norm=normTxt(sentences.join(RANK_SEP)).split(RANK_SEP),aligned=norm.length===sentences.length;
+  return sentences.map((s,i)=>{
+    const v=new Map(),add=k=>v.set(k,(v.get(k)||0)+1);
+    for(const r of (zhCanon(s).match(/[一-鿿]+/g)||[]))for(let j=0;j<r.length-1;j++){const g=r.slice(j,j+2);if(!ZH_STOP_GRAMS.has(g))add('z:'+g);}
+    for(const w of ((aligned?norm[i]:normTxt(s)).match(/[a-z][a-z0-9]{2,}/g)||[]))if(!EN_STOP_V42.has(w))add('e:'+enStem(w));
+    return v;
+  });
+}
+// 批次排序用的接近度（citation-ranker.js）。只決定名次，不影響各篇顯示的分數。
+async function closestCitationScores(claim,citationTexts){
+  const p=buildClaimProfiles(claim)[0],els=(p?.elements?.length?p.elements:[claim]);
+  const docs=[];let t0=performance.now();
+  for(const t of citationTexts){
+    const sents=splitSentences(t);
+    docs.push({sentences:sentenceTermVectors(sents.length?sents:[String(t)]),han:CitationRanker.usesHan(t)});
+    if(performance.now()-t0>60){await sleep(0);t0=performance.now();} // 引證很長時讓畫面保持流暢
+  }
+  return CitationRanker.score(sentenceTermVectors(els),docs).map(x=>({score:+(x*100).toFixed(1),raw:x,source:'local'}));
+}
 function buildScoreReasons(r){
   const els=(r.elements||r.element_matches||[]).map(e=>({text:compressClaimElement(e.text)||e.text,evidence:e.evidence||'',s:Number(e.prompt_score??(e.score*100))||0}));
   const out=[],clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s;};
@@ -1736,7 +1760,7 @@ function buildScoreReasons(r){
   for(const c of (r.prompt_policy?.cap_reasons||[]))if(r.prompt_policy.hard_cap===c.cap)out.push({kind:'cap',text:c.text||`${c.id}，封頂 ${c.cap}`});
   const pen=(r.prompt_policy?.penalties||[]).find(p=>p.id==='WEAK_NONCORE_ELEMENTS');
   if(pen)out.push({kind:'penalty',text:`${pen.count} 個特徵僅弱對應（45–69 分），扣 ${pen.amount} 分`});
-  if(r.summary_vector)out.push({kind:'vector',text:`請求項摘要與引證的向量餘弦相似度 ${r.summary_vector.score}%（${r.summary_vector.source==='embedding'?'語意模型':'本機詞向量'}）`});
+  if(r.summary_vector)out.push({kind:'vector',text:r.summary_vector.raw!=null?`與請求項的接近度 ${r.summary_vector.score}（批次排序依據，只能和同一批引證相比）`:`請求項摘要與引證的向量餘弦相似度 ${r.summary_vector.score}%（${r.summary_vector.source==='embedding'?'語意模型':'本機詞向量'}）`});
   const evid=els.map(e=>e.evidence).join('');
   if(r.semantic_source!=='embedding'&&evid&&!/[一-鿿]/.test(evid))out.push({kind:'note',text:'引證為外文且未接語意模型，分數可能偏低'});
   return out;
@@ -2368,30 +2392,49 @@ async function runMulti(){
   try{
     const summary=buildClaimSummary(claim);
     step(`請求項摘要 → 與 ${citations.length} 篇引證批次比對向量`,5);await sleep(12);
-    let vec=[];try{vec=await summaryVectorScores(summary,texts);}catch(e){console.warn('summary vector',e);}
-    for(let i=0;i<citations.length;i++){
+    const vec=await batchClosenessScores(claim,summary,texts);
+    // 名次在這裡就已決定，先把最佳引證顯示出來；逐篇分數接著算。
+    const order=vec.map((v,i)=>i).sort((a,b)=>(vec[b].raw??vec[b].score)-(vec[a].raw??vec[a].score));
+    if(citations.length>1&&vec[0].source==='local')step(`最接近引證：${citations[order[0]].citation_id}｜逐篇計分中`,8);
+    // 本機比對一篇接一篇，伺服器計分同時進行，不必等上一篇回來。
+    let done=0,failed=null;const jobs=[];ScoreApi.wait=40;
+    for(const i of order){
+      await sleep(0);if(failed)break;
+      if(semanticEndpoint())await jobs.at(-1); // 語意模型一次只送一篇，避免超過用量限制
       const c=citations[i];
-      step(`[${i+1}/${citations.length}] Passage retrieval · ${c.citation_id}`,8+Math.round((i/citations.length)*86));
-      await sleep(12);
-      const r=await runScreeningEvaluation(claim,texts[i]);
-      out.push({...r,claim_summary:summary,summary_vector:vec[i]||null,citation_id:c.citation_id,citation_text:c.citation_text,match_text:texts[i],metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0});
-      recordScreeningAudit(c.citation_id,claim,c.citation_text,r,parsed.format);
-      hudFeed(c.citation_id,r.final_score,r.tier);
+      jobs.push(runScreeningEvaluation(claim,texts[i]).then(r=>{
+        out[i]={...r,claim_summary:summary,summary_vector:vec[i],citation_id:c.citation_id,citation_text:c.citation_text,match_text:texts[i],metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0};
+        hudFeed(c.citation_id,r.final_score,r.tier);
+        step(`最接近引證：${citations[order[0]].citation_id}｜[${++done}/${citations.length}] ${c.citation_id}`,8+Math.round((done/citations.length)*86));
+      }).catch(e=>{failed=failed||e;}));
     }
+    await Promise.all(jobs);if(failed)throw failed;
+    out.forEach(r=>recordScreeningAudit(r.citation_id,claim,r.citation_text,r,parsed.format));
     await fuseBatchRanking(out);
     renderMultiRows(out);showSimpleChange(document.querySelector('#batchTop .sc-add'),claim,out[0].match_text,(out[0].claim_results||[]).flatMap(x=>x.element_matches||[]),out[0].final_score);mountBatchScoreForms(out,claim);document.getElementById('auditPanel').classList.add('vis');
   }catch(e){console.warn(e);toast('比對中斷：'+e.message,true);
-  }finally{await hudHold();showLoad(false);btn.disabled=false;document.querySelectorAll('#batchTop [data-count],#mRows [data-count]').forEach(el=>countUp(el,el.dataset.count));}
+  }finally{ScoreApi.wait=0;await hudHold();showLoad(false);btn.disabled=false;document.querySelectorAll('#batchTop [data-count],#mRows [data-count]').forEach(el=>countUp(el,el.dataset.count));}
 }
 function renderMetric(k,v,color='var(--tx)'){
   return `<div class="screen-metric"><div class="k">${k}</div><div class="v" style="color:${color}">${v}</div></div>`;
 }
-// 批次排序＝相似度分數／100 ＋ 0.5 ×（摘要向量在本批內的 min-max 正規化）。
-// 判例留一案（106 件，每件 31 篇候選）：引證1 排第一 54→74 件、前三 80→94 件；只改排序，不改各篇顯示的分數。
+// 批次接近度：接上語意模型時沿用摘要的嵌入向量；沒有接時用 citation-ranker.js。
+async function batchClosenessScores(claim,summary,texts){
+  if(semanticEndpoint()){
+    const v=await summaryVectorScores(summary,texts);
+    if(v.every(x=>x.source==='embedding'))return v;
+  }
+  return closestCitationScores(claim,texts);
+}
+// 批次排序只看與請求項的接近度；各篇顯示的分數不變，只在同分時用來分先後。
+// 接上語意模型時沿用原本的排序（相似度分數＋嵌入向量，由伺服器合併）。
 async function fuseBatchRanking(out){
-  const vec=out.map(r=>Number.isFinite(r.summary_vector?.score)?r.summary_vector.score:null);
-  const {r:rs}=await ScoreApi.call({op:'fuse',f:out.map(r=>r.final_score),v:vec,ext:!!_EXT_LEX_ACTIVE});
-  out.forEach((r,i)=>{r.rank_score=rs[i];});
+  if(out.every(r=>r.summary_vector?.source==='local'))out.forEach(r=>{r.rank_score=r.summary_vector.raw;});
+  else{
+    const vec=out.map(r=>Number.isFinite(r.summary_vector?.score)?r.summary_vector.score:null);
+    const {r:rs}=await ScoreApi.call({op:'fuse',f:out.map(r=>r.final_score),v:vec,ext:!!_EXT_LEX_ACTIVE});
+    out.forEach((r,i)=>{r.rank_score=rs[i];});
+  }
   [...out].sort((a,b)=>(b.summary_vector?.score||0)-(a.summary_vector?.score||0)).forEach((r,i)=>r.vector_rank=i+1);
   out.sort((a,b)=>b.rank_score-a.rank_score||b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
   return out;
@@ -2417,7 +2460,7 @@ function renderMultiRows(results){
         <summary><span class="more-lbl">分析細節</span><span class="more-hint">審查官尺度、原因、請求項摘要與證據段落</span></summary>
         <div class="card-body">
           <div class="more-chips">
-            <span class="claim-chip" title="排序＝相似度分數＋摘要向量（批次內正規化）">排序依分數＋摘要向量</span>
+            <span class="claim-chip" title="關鍵詞在本批引證中越少見，加分越多；外文引證只比英文術語">排序依與請求項的接近度</span>
             <span class="claim-chip">Best Claim ${esc(top.best_claim)}</span>
             ${top.examiner_scale?`<div class="exam-chip"><b>${top.examiner_scale.score}</b>審查官尺度 · ${esc(top.examiner_scale.label)}</div>`:''}
           </div>
@@ -2449,7 +2492,7 @@ function renderMultiRows(results){
         <div class="b-text">${esc(r.citation_text)}</div>
         <div class="b-reasons">${renderReasonsHtml(batchReasons(r).filter(x=>x.kind!=='vector'),3)}</div>
         <div class="batch-detail">
-          <span>${r.summary_vector?'摘要向量 '+r.summary_vector.score+'%（第 '+r.vector_rank+' 名）':'摘要向量 -'}</span>
+          <span>${r.summary_vector?'接近度 '+r.summary_vector.score+'（第 '+r.vector_rank+' 名）':'接近度 -'}</span>
           ${r.examiner_scale?`<span>審查官尺度 ${r.examiner_scale.score}</span>`:''}
           <span>Claim ${esc(r.best_claim)}</span>
           <span>Avg ${r.element_avg}</span>
