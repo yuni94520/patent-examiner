@@ -18,6 +18,8 @@
     timer=null;const q=queue;queue=[];
     for(let i=0;i<q.length;i+=MAX_OPS){const part=q.slice(i,i+MAX_OPS);post(part.map(x=>x.op)).then(rs=>part.forEach((x,k)=>x.ok(rs[k])),e=>part.forEach(x=>x.ng(e)));}
   }
-  function call(op){return new Promise((ok,ng)=>{queue.push({op,ok,ng});if(!timer)timer=setTimeout(flush,0);});}
-  window.ScoreApi={call,pack,n};
+  function call(op){return new Promise((ok,ng)=>{queue.push({op,ok,ng});if(!timer)timer=setTimeout(flush,api.wait);});}
+  // wait：批次比對時多等幾毫秒，把多篇引證合併成同一次連線。
+  const api={call,pack,n,wait:0};
+  window.ScoreApi=api;
 })();
