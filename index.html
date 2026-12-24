@@ -635,7 +635,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.5.10-r1</span>
+  <span class="logo-ver">v4.7.1-r1</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -657,7 +657,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <h4>03 分析細節</h4>
     <p>首屏只顯示分數。點分數下方的「[+] 分析細節」，可以看等級、審查官尺度、預測核駁類型、分數原因、請求項摘要，以及排序分數、S／X／U 驗證、元件證據、8D 結構四層明細。</p>
     <h4>04 批量引證</h4>
-    <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依相似度分數加上摘要向量；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
+    <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依「與請求項的接近度」：本批引證都有的通用詞幾乎不加分，少數引證才有的關鍵詞加分最多，所以第一名的分數不一定最高；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
     <h4>05 審查官確認</h4>
     <p>單篇結果下方可按「確認為相關引證」或「確認不相關」，紀錄會存在這台電腦的瀏覽器，頁面最下方「驗證紀錄與稽核留痕」可匯出。</p>
     <p><b>我的分數：</b>單篇在結果下方填，批量則展開該列填。只記錄，不影響系統打分。頁面最下方可「一鍵匯出全部」，或按「複製，貼到試算表」貼進你的打分紀錄表。瀏覽器空間快滿時，頁面上方會提醒。</p>
@@ -1043,11 +1043,10 @@ details.records .db-panel{margin:0 0 1rem;}
 <script src="zh-canon.js"></script>
 <script src="learned-lexicon.js"></script>
 <script src="vocab.js"></script>
-<script src="precedent-model.js"></script>
-<script src="examiner-scale.js"></script>
+<script src="score-api.js"></script>
+<script src="citation-ranker.js"></script>
 <script src="rules/examiner-rules-v4.js"></script>
 <script src="rule-engine-v4.js"></script>
-<script src="prompt-screening-policy.js"></script>
 <script src="case-identity.js"></script>
 <script src="rebuttal-criteria.js"></script>
 <script src="search-formula-check.js"></script>
@@ -1091,34 +1090,23 @@ function buildExamOpinionPromptInput(){
 }
 
 const ATTRS=[
-  {name:"元件",    key:"components",        weight:0.28,color:"#818cf8"},
-  {name:"步驟",    key:"steps",             weight:0.18,color:"#818cf8"},
-  {name:"流程",    key:"process_flow",      weight:0.18,color:"#818cf8"},
-  {name:"數學式",  key:"math_formula",      weight:0.10,color:"#818cf8"},
-  {name:"程式碼",  key:"pseudocode",        weight:0.06,color:"#67e8f9"},
-  {name:"相對位置",key:"relative_position", weight:0.08,color:"#34d399"},
-  {name:"順序",    key:"sequence",          weight:0.07,color:"#34d399"},
-  {name:"關聯性",  key:"relevance",         weight:0.05,color:"#34d399"},
+  {name:"元件",    key:"components",        color:"#818cf8"},
+  {name:"步驟",    key:"steps",             color:"#818cf8"},
+  {name:"流程",    key:"process_flow",      color:"#818cf8"},
+  {name:"數學式",  key:"math_formula",      color:"#818cf8"},
+  {name:"程式碼",  key:"pseudocode",        color:"#67e8f9"},
+  {name:"相對位置",key:"relative_position", color:"#34d399"},
+  {name:"順序",    key:"sequence",          color:"#34d399"},
+  {name:"關聯性",  key:"relevance",         color:"#34d399"},
 ];
 
-let GOLDEN=[
-  {s:[0.36,0.31,0.26,0.15,0.10,0.40,0.25,0.35],l:1},
-  {s:[0.85,0.80,0.75,0.70,0.65,0.72,0.60,0.55],l:1},
-  {s:[0.78,0.72,0.68,0.55,0.50,0.65,0.45,0.40],l:1},
-  {s:[0.70,0.65,0.70,0.60,0.55,0.58,0.50,0.45],l:1},
-  {s:[0.65,0.60,0.55,0.50,0.45,0.50,0.40,0.35],l:1},
-  {s:[0.40,0.35,0.30,0.20,0.15,0.38,0.30,0.25],l:1},
-  {s:[0.15,0.10,0.12,0.05,0.08,0.10,0.05,0.03],l:0},
-  {s:[0.10,0.08,0.05,0.03,0.02,0.06,0.02,0.01],l:0},
-  {s:[0.20,0.15,0.10,0.08,0.05,0.12,0.05,0.03],l:0},
-  {s:[0.30,0.20,0.15,0.10,0.08,0.18,0.08,0.05],l:0},
-];
+let _lastR=null,_hist=[];
 
 // ═══════════════════════════════════════
 // v3.9.0 SEMANTIC EVIDENCE ALIGNMENT · MULTI-FEATURE RAW MODEL
 // Initial raw-model weights are provisional and must later be replaced by validation-trained weights.
 // ═══════════════════════════════════════
-const SCORING_VERSION = ((typeof window!=='undefined'&&window.PromptScreeningPolicy?.version)||'v4.1.0-prompt-aligned-screening-unavailable')+'+'+((typeof window!=='undefined'&&window.PrecedentModel?.version)||'no-precedent-model');
+const SCORING_VERSION = 'v4.1.0-prompt-aligned-screening+precedent-model-1.1';
 const RULE_SCORING_VERSION = (typeof window!=='undefined'&&window.RuleEngineV4?.version)||'v4-unavailable';
 // Keep v3.5 storage keys so existing verification/calibration data survives the v3.6 UI/parser upgrade.
 const DB_KEY='pat_sim_v35_db';
@@ -1554,7 +1542,6 @@ async function denseScoreQuerySet(queries,passages){
 // 特徵：中文字詞覆蓋率（繁簡/兩岸用語統一後）、英文術語覆蓋率（中譯英後）、既有詞彙/概念分數；
 // 係數由審查官過往審查意見書擬合，固定寫在 precedent-model.js（介面不提供調權重）。
 // ═══════════════════════════════════════
-const _PM=(typeof window!=='undefined'&&window.PrecedentModel)||null;
 const ZH_STOP_GRAMS=new Set(['一种','一个','所述','其中','包括','包含','以及','用以','用于','进行','具有','至少','第一','第二','第三','第四','多个','复数','该等','个第','一第','该第','以使','使得','并且','系为','此外','上述','如下','藉由','透过','根据','用来','可以','能够','中的','之一','一或','或更','更多','个该','该一','一该','为一','于一','与一','及一','对该','于该','的该','以该','将该','由该','在该','从该']);
 const EN_STOP_V42=new Set([...CONCEPT_STOP_V39,'the','and','for','with','that','this','these','those','which','are','may','can','one','more','each','such','also','other','than','being','based','according','whereby','further','thereof','herein','via','into','onto','within','between','any','all','some','not','has','have','having','its','their','when','where','then','there','example','embodiment','embodiments','configured','perform','performing','performed','provide','provided','providing']);
 function zhGramSet(text){
@@ -1626,15 +1613,12 @@ function passageEvidenceFeatures(element,q,ix,i,partner){
 function rankPassagesQuick(q,ix){
   return ix.passages.map((p,i)=>{const f=evidenceFeatures(q,ix,i);return {i,f,q:Math.max(f.zh,f.en)+0.1*(f.zh+f.en)+0.05*f.zh1};}).sort((a,b)=>b.q-a.q);
 }
-function precedentProbability(f){
-  if(_PM)return _PM.score(f);
-  return clamp(0.6*Math.max(f.zh,f.en)+0.2*f.lexical+0.2*f.concept);
-}
-async function bestEvidence(element,citation){
+// 前半（本機）：檢索候選段落並算出數值特徵。後半（伺服器）：依特徵計分並排序。伺服器收不到任何文字。
+async function evidenceCandidates(element,citation){
   const ix=citationIndex(citation);
   if(!ix.N){
     const ev=await elementEvidenceScore(element,String(citation).slice(0,1200));
-    return {...ev,evidence:String(citation).slice(0,1200),top3:[],queries:[element]};
+    return {fixed:{...ev,evidence:String(citation).slice(0,1200),top3:[],queries:[element]},c:{s:ev.score,m:ev.semantic}};
   }
   const q=elementQuery(element);
   const pool=rankPassagesQuick(q,ix).slice(0,24);
@@ -1643,17 +1627,24 @@ async function bestEvidence(element,citation){
     const ds=await denseScoreQuerySet([element],pool.map(x=>ix.passages[x.i]));
     if(_semanticLastSource==='embedding')dense=ds;
   }
-  const ranked=pool.map((x,k)=>{
+  const items=pool.map((x,k)=>{
     const p=ix.passages[x.i];
     const partner=pool[0].i===x.i?(pool[1]?.i):pool[0].i;
     const f={...passageEvidenceFeatures(element,q,ix,x.i,partner),dense:dense?dense[k]:null};
-    const prob=clamp(precedentProbability(f));
-    const score=_PM&&_PM.toElementScore?clamp(_PM.toElementScore(prob)/100):prob;
-    return {score,probability:prob,semantic:dense?dense[k]:f.cov,lexical:f.lexical,concept:f.concept,
+    return {semantic:dense?dense[k]:f.cov,lexical:f.lexical,concept:f.concept,
       zh_coverage:f.zh,en_coverage:f.en,sparse:x.q,semantic_source:dense?'embedding':'fallback',text:p.text,kind:p.kind,features:f};
-  }).sort((a,b)=>b.score-a.score);
-  const best=ranked[0];
-  return {...best,evidence:best.text,top3:ranked.slice(0,3),queries:[element]};
+  });
+  return {items,element,c:items.map(x=>ScoreApi.pack(x.features))};
+}
+function applyEvidence(cand,top){
+  if(cand.fixed)return cand.fixed;
+  const ranked=top.map(([i,score])=>({score,...cand.items[i]}));
+  return {...ranked[0],evidence:ranked[0].text,top3:ranked,queries:[cand.element]};
+}
+async function bestEvidence(element,citation){
+  const cand=await evidenceCandidates(element,citation);
+  if(cand.fixed)return cand.fixed;
+  return applyEvidence(cand,(await ScoreApi.call({op:'ev',c:cand.c})).top);
 }
 // ═══════════════════════════════════════
 // v4.4 請求項摘要 ＋ 摘要向量批次比對 ＋ 分數原因
@@ -1731,13 +1722,29 @@ async function summaryVectorScores(summary,citationTexts){
   const q=weigh(termVector(summary.zh_full||summary.zh));
   return reps.map(rep=>({score:+(cos(q,weigh(termVector(rep)))*100).toFixed(1),source:'local',representative:rep}));
 }
-const CAP_REASON_ZH={
-  TWO_OR_MORE_CORE_ELEMENTS_MISSING:'兩個以上核心特徵在引證找不到對應，分數封頂 55',
-  ONE_CORE_ELEMENT_MISSING:'一個核心特徵在引證找不到對應，分數封頂 69',
-  TECHNICAL_CONFLICT:'偵測到技術方向或作用對象衝突，分數封頂 49',
-  SAME_DOMAIN_OR_PURPOSE_ONLY:'只有領域或目的相同，分數封頂 35',
-  CORE_GAP_REQUIRES_INFERENCE_OR_COMBINATION:'核心差異需靠推論或結合其他引證，直接相似度封頂 65'
-};
+// 一次正規化整段文字再切回單句，避免重疊段落重複做中譯英（全文引證時最耗時的一步）。
+const RANK_SEP='\u241E';
+function sentenceTermVectors(sentences){
+  if(!sentences.length)return [];
+  const norm=normTxt(sentences.join(RANK_SEP)).split(RANK_SEP),aligned=norm.length===sentences.length;
+  return sentences.map((s,i)=>{
+    const v=new Map(),add=k=>v.set(k,(v.get(k)||0)+1);
+    for(const r of (zhCanon(s).match(/[一-鿿]+/g)||[]))for(let j=0;j<r.length-1;j++){const g=r.slice(j,j+2);if(!ZH_STOP_GRAMS.has(g))add('z:'+g);}
+    for(const w of ((aligned?norm[i]:normTxt(s)).match(/[a-z][a-z0-9]{2,}/g)||[]))if(!EN_STOP_V42.has(w))add('e:'+enStem(w));
+    return v;
+  });
+}
+// 批次排序用的接近度（citation-ranker.js）。只決定名次，不影響各篇顯示的分數。
+async function closestCitationScores(claim,citationTexts){
+  const p=buildClaimProfiles(claim)[0],els=(p?.elements?.length?p.elements:[claim]);
+  const docs=[];let t0=performance.now();
+  for(const t of citationTexts){
+    const sents=splitSentences(t);
+    docs.push({sentences:sentenceTermVectors(sents.length?sents:[String(t)]),han:CitationRanker.usesHan(t)});
+    if(performance.now()-t0>60){await sleep(0);t0=performance.now();} // 引證很長時讓畫面保持流暢
+  }
+  return CitationRanker.score(sentenceTermVectors(els),docs).map(x=>({score:+(x*100).toFixed(1),raw:x,source:'local'}));
+}
 function buildScoreReasons(r){
   const els=(r.elements||r.element_matches||[]).map(e=>({text:compressClaimElement(e.text)||e.text,evidence:e.evidence||'',s:Number(e.prompt_score??(e.score*100))||0}));
   const out=[],clip=(s,n)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s;};
@@ -1750,10 +1757,10 @@ function buildScoreReasons(r){
     if(best&&best.s>=45)out.push({kind:'match',text:`最強對應：「${clip(best.text,26)}」↔ 引證「${clip(best.evidence,40)}」（${best.s.toFixed(0)} 分）`});
     for(const e of els.filter(e=>e.s<45).sort((a,b)=>a.s-b.s).slice(0,2))out.push({kind:'missing',text:`找不到：「${clip(e.text,30)}」（最佳段落僅 ${e.s.toFixed(0)} 分）`});
   }
-  for(const c of (r.prompt_policy?.cap_reasons||[]))if(r.prompt_policy.hard_cap===c.cap)out.push({kind:'cap',text:CAP_REASON_ZH[c.id]||`${c.id}，封頂 ${c.cap}`});
+  for(const c of (r.prompt_policy?.cap_reasons||[]))if(r.prompt_policy.hard_cap===c.cap)out.push({kind:'cap',text:c.text||`${c.id}，封頂 ${c.cap}`});
   const pen=(r.prompt_policy?.penalties||[]).find(p=>p.id==='WEAK_NONCORE_ELEMENTS');
   if(pen)out.push({kind:'penalty',text:`${pen.count} 個特徵僅弱對應（45–69 分），扣 ${pen.amount} 分`});
-  if(r.summary_vector)out.push({kind:'vector',text:`請求項摘要與引證的向量餘弦相似度 ${r.summary_vector.score}%（${r.summary_vector.source==='embedding'?'語意模型':'本機詞向量'}）`});
+  if(r.summary_vector)out.push({kind:'vector',text:r.summary_vector.raw!=null?`與請求項的接近度 ${r.summary_vector.score}（批次排序依據，只能和同一批引證相比）`:`請求項摘要與引證的向量餘弦相似度 ${r.summary_vector.score}%（${r.summary_vector.source==='embedding'?'語意模型':'本機詞向量'}）`});
   const evid=els.map(e=>e.evidence).join('');
   if(r.semantic_source!=='embedding'&&evid&&!/[一-鿿]/.test(evid))out.push({kind:'note',text:'引證為外文且未接語意模型，分數可能偏低'});
   return out;
@@ -1761,38 +1768,6 @@ function buildScoreReasons(r){
 function renderReasonsHtml(list,limit=99){
   const icon={verdict:'◆',coverage:'●',match:'✓',missing:'✕',cap:'▲',penalty:'−',vector:'≈',note:'!'};
   return list.slice(0,limit).map(x=>`<div class="reason ${x.kind}"><span class="ri">${icon[x.kind]||'•'}</span><span>${esc(x.text)}</span></div>`).join('');
-}
-async function evaluateElements(claim,citation){
-  const els=splitClaimElements(claim);
-  const src=(els.length?els:[claim]).slice(0,24);
-  const elements=[];
-  for(let i=0;i<src.length;i++){
-    const text=src[i];
-    const m=await bestEvidence(text,citation);
-    elements.push({
-      index:i+1,text,
-      score:clamp(m.score),
-      semantic:clamp(m.semantic||0),
-      lexical:clamp(m.lexical||0),
-      concept:clamp(m.concept||0),
-      semantic_source:m.semantic_source||'fallback',
-      evidence:m.evidence,
-      top3:m.top3||[],
-      query_expansions:m.queries||[text]
-    });
-  }
-  const vals=elements.map(e=>e.score*100);
-  const semanticVals=elements.map(e=>e.semantic*100);
-  const coverage=elements.length?elements.filter(e=>e.score>=0.45).length/elements.length*100:0;
-  const semanticConsistency=semanticVals.length?semanticVals.reduce((a,b)=>a+b,0)/semanticVals.length:0;
-  return {
-    elements,
-    element_avg:vals.reduce((a,b)=>a+b,0)/Math.max(1,vals.length),
-    element_min:vals.length?Math.min(...vals):0,
-    coverage,
-    semantic_consistency:semanticConsistency,
-    semantic_source:elements.some(e=>e.semantic_source==='embedding')?'embedding':'fallback'
-  };
 }
 function buildFocusedCitation(elements,citation){
   // Use the strongest retrieved evidence passages for structural comparison.
@@ -1828,35 +1803,7 @@ function extractAttrs(text){
 }
 function compute8D(citation,claim){
   const A=extractAttrs(citation),B=extractAttrs(claim);
-  const sims=ATTRS.map(a=>hybridSimilarity(A[a.key],B[a.key]));
-  const totalW=ATTRS.reduce((s,a)=>s+a.weight,0)||1;
-  const score=sims.reduce((s,v,i)=>s+v*ATTRS[i].weight,0)/totalW*100;
-  return {score:+score.toFixed(1),sims,attrs_claim:B,attrs_citation:A};
-}
-// v3.9 provisional multi-feature raw model.
-// IMPORTANT: these weights are initialization only; later replace with validation-trained model.
-const RAW_MODEL_V39 = Object.freeze({
-  element_avg: 0.42,
-  element_min: 0.18,
-  structure: 0.18,
-  coverage: 0.12,
-  semantic: 0.10
-});
-function computeRawRelevance(features){
-  const f={
-    element_avg: Number(features.element_avg)||0,
-    element_min: Number(features.element_min)||0,
-    structure: Number(features.structure)||0,
-    coverage: Number(features.coverage)||0,
-    semantic: Number(features.semantic)||0
-  };
-  const raw =
-      RAW_MODEL_V39.element_avg * f.element_avg +
-      RAW_MODEL_V39.element_min * f.element_min +
-      RAW_MODEL_V39.structure   * f.structure +
-      RAW_MODEL_V39.coverage    * f.coverage +
-      RAW_MODEL_V39.semantic    * f.semantic;
-  return +clamp(raw,0,100).toFixed(1);
+  return {sims:ATTRS.map(a=>hybridSimilarity(A[a.key],B[a.key])),attrs_claim:B,attrs_citation:A};
 }
 function dbLoad(){try{const r=localStorage.getItem(DB_KEY);const d=r?JSON.parse(r):{cases:[]};if(!Array.isArray(d.cases))d.cases=[];if(!Array.isArray(d.rebuttals))d.rebuttals=[];return d;}catch{return{cases:[],rebuttals:[]};}}
 // 所有紀錄寫入都經過 safeSet：空間滿了回傳 false 並提醒，不讓比對中斷。
@@ -1918,81 +1865,51 @@ function renderCalibInfo(){
 function tierOf(score){return score>=85?'H':score>=70?'M':'L';}
 
 async function evaluatePair(claim,citation){
-  const elem=await evaluateElements(claim,citation);
-  const focusedCitation=buildFocusedCitation(elem.elements,citation);
-  const struct=compute8D(focusedCitation||citation,claim);
-
-  const features={
-    element_avg:+elem.element_avg.toFixed(1),
-    element_min:+elem.element_min.toFixed(1),
-    structure:+struct.score.toFixed(1),
-    coverage:+elem.coverage.toFixed(1),
-    semantic:+elem.semantic_consistency.toFixed(1)
-  };
-  const raw=computeRawRelevance(features);
-  const legacyFinal=calibrate(raw);
-  // Candidate rules participate only as auditable evidence channels. Obviousness-only
-  // rules never raise the direct score and instead activate the prompt hard cap.
+  const els=splitClaimElements(claim),src=(els.length?els:[claim]).slice(0,24),cands=[];
+  for(const text of src)cands.push(await evidenceCandidates(text,citation));
+  // Candidate rules participate only as auditable evidence channels（文字規則在本機執行，只送出數字）
   const v4Shadow=(typeof window!=='undefined'&&window.RuleEngineV4)
     ? window.RuleEngineV4.scorePair(claim,citation,{combinationApproved:false,includeCandidateRules:true})
     : null;
-  const ruleElements=v4Shadow?.elements||[];
-  const policyElementScores=elem.elements.map((e,i)=>Math.max(e.score*100,Number(ruleElements[i]?.direct_score)||0));
-  const componentScore=policyElementScores.length?policyElementScores.reduce((a,b)=>a+b,0)/policyElementScores.length:0;
-  const processKeys=new Set(['steps','process_flow','relative_position','sequence','relevance']);
-  let processWeighted=0,processWeight=0;
-  ATTRS.forEach((a,i)=>{if(processKeys.has(a.key)){processWeighted+=(struct.sims[i]||0)*a.weight;processWeight+=a.weight;}});
-  const structureProcessScore=processWeight?processWeighted/processWeight*100:0; // v4.1 8D 流程分數：僅保留顯示與稽核
-  // v4.2 流程完整性＝請求項各要件（步驟）在引證中找得到（要件分數 ≥45）的比例。
-  // 判例留一案驗證：8D 字面流程分數無法區分正確引證（加入反而使排名變差），改用完整性。
-  const processScore=policyElementScores.length?policyElementScores.filter(x=>x>=45).length/policyElementScores.length*100:0;
-  const directRuleTriggeredCount=(v4Shadow?.triggered_rules||[]).filter(x=>x.channel!=='obviousness_only').length;
-  const promptPolicy=(typeof window!=='undefined'&&window.PromptScreeningPolicy)
-    ? window.PromptScreeningPolicy.score({
-        elementScores:policyElementScores,
-        componentScore,
-        processScore,
-        directRuleScore:v4Shadow?.direct_final_score||0,
-        directRuleTriggeredCount,
-        obviousnessGapCount:v4Shadow?.inference_only_gap_count||0,
-        obviousnessScore:v4Shadow?.obviousness_final_score||0,
-        conflicts:v4Shadow?.conflicts||[],
-        requiresCombination:v4Shadow?.combination_gate==='needs_examiner_confirmation'
-      })
-    : {final_score:legacyFinal,tier:tierOf(legacyFinal),base_score:raw,hard_cap:100,penalty_total:0,cap_reasons:[],version:'fallback'};
-  const final=promptPolicy.final_score;
-  const promptElements=elem.elements.map((e,i)=>({...e,prompt_score:+policyElementScores[i].toFixed(1)}));
-  const promptAvg=policyElementScores.length?policyElementScores.reduce((a,b)=>a+b,0)/policyElementScores.length:0;
-  const promptMin=policyElementScores.length?Math.min(...policyElementScores):0;
-  const gate=(promptPolicy.cap_reasons||[]).map(x=>`${x.id}≤${x.cap}`).join('；');
-
+  const v=v4Shadow||{elements:[],triggered_rules:[],conflicts:[]};
+  const p=await ScoreApi.call({op:'pair',els:cands.map(c=>c.c),direct:src.map((_,i)=>Number(v.elements[i]?.direct_score)||0),
+    v:{df:v.direct_final_score||0,dn:v.triggered_rules.filter(x=>x.channel!=='obviousness_only').length,gap:v.inference_only_gap_count||0,of:v.obviousness_final_score||0,cf:v.conflicts.length,comb:v.combination_gate==='needs_examiner_confirmation'}});
+  const elements=src.map((text,i)=>{
+    const m=applyEvidence(cands[i],p.top[i]);
+    return {index:i+1,text,score:clamp(m.score),semantic:clamp(m.semantic||0),lexical:clamp(m.lexical||0),concept:clamp(m.concept||0),
+      semantic_source:m.semantic_source||'fallback',evidence:m.evidence,top3:m.top3||[],query_expansions:m.queries||[text],prompt_score:p.prompt[i]};
+  });
+  const focusedCitation=buildFocusedCitation(elements,citation);
+  const sims=compute8D(focusedCitation||citation,claim).sims;
+  const st=await ScoreApi.call({op:'struct',sims:sims.map(ScoreApi.n),feat:p.feat});
+  const legacyFinal=calibrate(st.raw),policy={...p.policy,conflicts:undefined};
+  const gate=(policy.cap_reasons||[]).map(x=>`${x.id}≤${x.cap}`).join('；');
   return {
     scoring_version:SCORING_VERSION,
     mode:'prompt-aligned-direct-screening',
-    final_score:+final.toFixed(1),
-    raw_score:+promptPolicy.base_score.toFixed(1),
-    legacy_raw_score:+raw.toFixed(1),
+    final_score:policy.final_score,
+    raw_score:policy.base_score,
+    legacy_raw_score:st.raw,
     legacy_score:+legacyFinal.toFixed(1),
-    element_avg:+promptAvg.toFixed(1),
-    element_min:+promptMin.toFixed(1),
-    coverage:features.coverage,
-    semantic_consistency:features.semantic,
-    semantic_source:elem.semantic_source,
-    elements:promptElements,
-    structure_score:struct.score,
-    process_score:+processScore.toFixed(1),
-    sims:struct.sims,
+    element_avg:p.avg,
+    element_min:p.min,
+    coverage:p.feat.coverage,
+    semantic_consistency:p.feat.semantic,
+    semantic_source:elements.some(e=>e.semantic_source==='embedding')?'embedding':'fallback',
+    elements,
+    structure_score:st.structure,
+    process_score:p.proc,
+    sims,
     focused_citation:focusedCitation,
-    structure_process_score:+structureProcessScore.toFixed(1),
-    feature_vector:{...features,prompt_component:+componentScore.toFixed(1),prompt_process:+processScore.toFixed(1),prompt_cap:promptPolicy.hard_cap,prompt_penalty:promptPolicy.penalty_total},
-    prompt_policy:promptPolicy,
-    examiner_scale:(typeof window!=='undefined'&&window.ExaminerScale)?window.ExaminerScale.score(policyElementScores):null,
+    structure_process_score:st.process,
+    feature_vector:{...p.feat,structure:st.structure,prompt_component:p.comp,prompt_process:p.proc,prompt_cap:policy.hard_cap,prompt_penalty:policy.penalty_total},
+    prompt_policy:policy,
+    examiner_scale:p.scale,
     v4_shadow:v4Shadow,
     gate,
-    tier:promptPolicy.tier
+    tier:policy.tier
   };
 }
-let _lastR=null,_hist=[];
 function auditLoad(){try{return JSON.parse(localStorage.getItem(AUDIT_KEY)||'[]');}catch{return[];}}
 function auditSave(a){const ok=safeSet(AUDIT_KEY,JSON.stringify(a.slice(-300)),false);renderStoreBar();return ok;}
 function recordAudit(pid,claim,citation,r,mode='single'){
@@ -2028,7 +1945,7 @@ async function runCompare(){
   const pid=CaseIdentity.pairId(claim,citRaw),cl='獨立項';
   await builtinLexiconReady();activateUserLexicon([claim,cit]);
   const btn=document.getElementById('runBtn');btn.disabled=true;showLoad(true);step('拆解 Claim elements...',25);await sleep(40);
-  step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();const r=await evaluatePair(claim,cit);const _ms=Math.round(performance.now()-_t0);
+  step('Semantic evidence retrieval + rerank...',55);await sleep(40);const _t0=performance.now();let r;try{r=await evaluatePair(claim,cit);}catch(e){console.warn(e);showLoad(false);btn.disabled=false;toast('比對中斷：'+e.message,true);return;}const _ms=Math.round(performance.now()-_t0);
   step('Multi-feature raw model + scalar isotonic...',90);await sleep(40);await hudHold();showLoad(false);btn.disabled=false;_lastR=r;_lastPairId=pid;
   try{const summary=buildClaimSummary(claim);r.claim_summary=summary;r.summary_vector=(await summaryVectorScores(summary,[cit]))[0];}catch(e){console.warn('summary vector',e);}
   renderScoreV35(r,pid,cl);renderSXU(r);renderScoreReasons(r);
@@ -2063,8 +1980,7 @@ Coverage = ${r.coverage}%
 Process Completeness = ${r.process_score}% (要件在引證中找得到的比例)
 8D Structure (legacy, audit only) = ${r.structure_process_score??'-'}%
 Semantic Consistency = ${r.semantic_consistency}% (${r.semantic_source})
-Element evidence = 判例訓練模型 ${(typeof window!=='undefined'&&window.PrecedentModel?.version)||'-'}（繁簡/兩岸用語正規化＋判例詞庫）
-Prompt formula = min(hard cap, 0.5*component + 0.5*process - penalties)
+Element evidence = 判例訓練模型 （伺服器計算；繁簡/兩岸用語正規化＋判例詞庫）
 Examiner scale = ${r.examiner_scale?r.examiner_scale.score+' · '+r.examiner_scale.label+'（'+r.examiner_scale.band+'；缺失要件 '+r.examiner_scale.missing+'）':'-'}
 Hard cap = ${r.prompt_policy?.hard_cap??100}
 Penalty = ${r.prompt_policy?.penalty_total??0}
@@ -2082,7 +1998,7 @@ Scoring version = ${SCORING_VERSION}`;
     const more=(e.top3||[]).slice(1).map((x,i)=>`Top ${i+2} ${Math.round(x.score*100)}% | sem ${Math.round((x.semantic||0)*100)} | lex ${Math.round((x.lexical||0)*100)} | concept ${Math.round((x.concept||0)*100)} | sparse ${Math.round((x.sparse||0)*100)} · ${x.text}`).join('\n');
     return `<div class="elem-row-v35"><div class="elem-top-v35"><div class="elem-idx">${e.index}</div><div class="elem-text" title="${esc(e.text)}">${esc(e.text)}</div><div class="elem-bar-bg"><div class="elem-bar-fill" style="width:${pct}%;background:${c}"></div></div><div class="elem-pct" style="color:${c}">${pct}%</div></div><div class="ev-sent" title="${esc((e.evidence||'')+(more?'\n\n'+more:''))}">${esc(e.evidence)}</div></div>`;
   }).join('');
-  document.getElementById('dimRows').innerHTML=ATTRS.map((a,i)=>{const p=Math.round(r.sims[i]*100),c=p>=60?'#34d399':p>=35?'#f5a623':'#f87171';return `<div class="dim-row"><div class="dim-name">${a.name}</div><div class="dim-w">${Math.round(a.weight*100)}%</div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr">${(r.sims[i]*a.weight*100).toFixed(1)}</div></div>`;}).join('');
+  document.getElementById('dimRows').innerHTML=ATTRS.map((a,i)=>{const p=Math.round(r.sims[i]*100),c=p>=60?'#34d399':p>=35?'#f5a623':'#f87171';return `<div class="dim-row"><div class="dim-name">${a.name}</div><div class="dim-w"></div><div class="dim-bg"><div class="dim-fill" style="width:${p}%;background:${c}"></div></div><div class="dim-pct" style="color:${c}">${p}%</div><div class="dim-ctr"></div></div>`;}).join('');
   document.getElementById('vfyRow').classList.add('vis');const vb=document.getElementById('vfyBadge');vb.className='vfy-badge';vb.textContent='';const ex=(dbLoad().cases||[]).find(c=>c.id===pid);if(ex&&(ex.label===0||ex.label===1)){vb.className='vfy-badge '+(ex.label===1?'sep':'non');vb.textContent=ex.label===1?'✅ 相關':'❌ 不相關';}
   document.getElementById('dbPanel').classList.add('vis');document.getElementById('auditPanel').classList.add('vis');
 }
@@ -2390,16 +2306,12 @@ function retrieveEvidenceForProfile(profile,citationText){
   return {passages,matches};
 }
 async function scoreOneClaimProfile(profile,citationText){
-  const r=await evaluatePair(profile.claim_text,citationText);
-  const dependent_results=[];
-  for(const d of (profile.related_dependents||[])){
-    const dr=await evaluatePair(`${profile.claim_text}；${d.text}`,citationText);
-    dependent_results.push({claim_number:d.number,score:dr.final_score});
-  }
+  // 獨立項與附屬項一起算，合併成同一次連線
+  const deps=profile.related_dependents||[];
+  const [r,...drs]=await Promise.all([evaluatePair(profile.claim_text,citationText),...deps.map(d=>evaluatePair(`${profile.claim_text}；${d.text}`,citationText))]);
+  const dependent_results=deps.map((d,i)=>({claim_number:d.number,score:drs[i].final_score}));
   const depScores=dependent_results.map(x=>x.score);
-  const weighted=(typeof window!=='undefined'&&window.PromptScreeningPolicy)
-    ? window.PromptScreeningPolicy.combineIndependentDependent(r.final_score,depScores)
-    : r.final_score;
+  const weighted=depScores.length?(await ScoreApi.call({op:'dep',ind:r.final_score,deps:depScores})).score:r.final_score;
   // A dependent claim can refine ranking but may never defeat an independent-claim hard cap.
   const screeningScore=Math.min(weighted,r.prompt_policy?.hard_cap??100);
   return {
@@ -2480,33 +2392,49 @@ async function runMulti(){
   try{
     const summary=buildClaimSummary(claim);
     step(`請求項摘要 → 與 ${citations.length} 篇引證批次比對向量`,5);await sleep(12);
-    let vec=[];try{vec=await summaryVectorScores(summary,texts);}catch(e){console.warn('summary vector',e);}
-    for(let i=0;i<citations.length;i++){
+    const vec=await batchClosenessScores(claim,summary,texts);
+    // 名次在這裡就已決定，先把最佳引證顯示出來；逐篇分數接著算。
+    const order=vec.map((v,i)=>i).sort((a,b)=>(vec[b].raw??vec[b].score)-(vec[a].raw??vec[a].score));
+    if(citations.length>1&&vec[0].source==='local')step(`最接近引證：${citations[order[0]].citation_id}｜逐篇計分中`,8);
+    // 本機比對一篇接一篇，伺服器計分同時進行，不必等上一篇回來。
+    let done=0,failed=null;const jobs=[];ScoreApi.wait=40;
+    for(const i of order){
+      await sleep(0);if(failed)break;
+      if(semanticEndpoint())await jobs.at(-1); // 語意模型一次只送一篇，避免超過用量限制
       const c=citations[i];
-      step(`[${i+1}/${citations.length}] Passage retrieval · ${c.citation_id}`,8+Math.round((i/citations.length)*86));
-      await sleep(12);
-      const r=await runScreeningEvaluation(claim,texts[i]);
-      out.push({...r,claim_summary:summary,summary_vector:vec[i]||null,citation_id:c.citation_id,citation_text:c.citation_text,match_text:texts[i],metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0});
-      recordScreeningAudit(c.citation_id,claim,c.citation_text,r,parsed.format);
-      hudFeed(c.citation_id,r.final_score,r.tier);
+      jobs.push(runScreeningEvaluation(claim,texts[i]).then(r=>{
+        out[i]={...r,claim_summary:summary,summary_vector:vec[i],citation_id:c.citation_id,citation_text:c.citation_text,match_text:texts[i],metadata:c.metadata||{},source_format:c.source_format||parsed.format,rank:0};
+        hudFeed(c.citation_id,r.final_score,r.tier);
+        step(`最接近引證：${citations[order[0]].citation_id}｜[${++done}/${citations.length}] ${c.citation_id}`,8+Math.round((done/citations.length)*86));
+      }).catch(e=>{failed=failed||e;}));
     }
-    fuseBatchRanking(out);
+    await Promise.all(jobs);if(failed)throw failed;
+    out.forEach(r=>recordScreeningAudit(r.citation_id,claim,r.citation_text,r,parsed.format));
+    await fuseBatchRanking(out);
     renderMultiRows(out);showSimpleChange(document.querySelector('#batchTop .sc-add'),claim,out[0].match_text,(out[0].claim_results||[]).flatMap(x=>x.element_matches||[]),out[0].final_score);mountBatchScoreForms(out,claim);document.getElementById('auditPanel').classList.add('vis');
-  }finally{await hudHold();showLoad(false);btn.disabled=false;document.querySelectorAll('#batchTop [data-count],#mRows [data-count]').forEach(el=>countUp(el,el.dataset.count));}
+  }catch(e){console.warn(e);toast('比對中斷：'+e.message,true);
+  }finally{ScoreApi.wait=0;await hudHold();showLoad(false);btn.disabled=false;document.querySelectorAll('#batchTop [data-count],#mRows [data-count]').forEach(el=>countUp(el,el.dataset.count));}
 }
 function renderMetric(k,v,color='var(--tx)'){
   return `<div class="screen-metric"><div class="k">${k}</div><div class="v" style="color:${color}">${v}</div></div>`;
 }
-// 批次排序＝相似度分數／100 ＋ 0.5 ×（摘要向量在本批內的 min-max 正規化）。
-// 判例留一案（106 件，每件 31 篇候選）：引證1 排第一 54→74 件、前三 80→94 件；只改排序，不改各篇顯示的分數。
-const BATCH_VECTOR_WEIGHT=0.5;
-// v4.5 P6：載入外部詞庫時改用成對排序模型學到的權重（final/100 + 1.93×vnorm；巢狀留一案 Top-1 72→76、Top-3 89→92）。
-// 沒有載入詞庫時 P6 學到的權重與 0.5 差不到 1 件，維持 0.5。
-const BATCH_VECTOR_WEIGHT_EXT=1.93;
-function fuseBatchRanking(out){
-  const vs=out.map(r=>r.summary_vector?.score).filter(Number.isFinite);
-  const lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):0;
-  for(const r of out){const v=r.summary_vector?.score;r.vector_norm=Number.isFinite(v)&&hi>lo?(v-lo)/(hi-lo):0;r.rank_score=+(r.final_score/100+(_EXT_LEX_ACTIVE?BATCH_VECTOR_WEIGHT_EXT:BATCH_VECTOR_WEIGHT)*r.vector_norm).toFixed(4);}
+// 批次接近度：接上語意模型時沿用摘要的嵌入向量；沒有接時用 citation-ranker.js。
+async function batchClosenessScores(claim,summary,texts){
+  if(semanticEndpoint()){
+    const v=await summaryVectorScores(summary,texts);
+    if(v.every(x=>x.source==='embedding'))return v;
+  }
+  return closestCitationScores(claim,texts);
+}
+// 批次排序只看與請求項的接近度；各篇顯示的分數不變，只在同分時用來分先後。
+// 接上語意模型時沿用原本的排序（相似度分數＋嵌入向量，由伺服器合併）。
+async function fuseBatchRanking(out){
+  if(out.every(r=>r.summary_vector?.source==='local'))out.forEach(r=>{r.rank_score=r.summary_vector.raw;});
+  else{
+    const vec=out.map(r=>Number.isFinite(r.summary_vector?.score)?r.summary_vector.score:null);
+    const {r:rs}=await ScoreApi.call({op:'fuse',f:out.map(r=>r.final_score),v:vec,ext:!!_EXT_LEX_ACTIVE});
+    out.forEach((r,i)=>{r.rank_score=rs[i];});
+  }
   [...out].sort((a,b)=>(b.summary_vector?.score||0)-(a.summary_vector?.score||0)).forEach((r,i)=>r.vector_rank=i+1);
   out.sort((a,b)=>b.rank_score-a.rank_score||b.final_score-a.final_score);out.forEach((r,i)=>r.rank=i+1);
   return out;
@@ -2532,14 +2460,14 @@ function renderMultiRows(results){
         <summary><span class="more-lbl">分析細節</span><span class="more-hint">審查官尺度、原因、請求項摘要與證據段落</span></summary>
         <div class="card-body">
           <div class="more-chips">
-            <span class="claim-chip" title="排序＝相似度分數＋摘要向量（批次內正規化）">排序依分數＋摘要向量</span>
+            <span class="claim-chip" title="關鍵詞在本批引證中越少見，加分越多；外文引證只比英文術語">排序依與請求項的接近度</span>
             <span class="claim-chip">Best Claim ${esc(top.best_claim)}</span>
             ${top.examiner_scale?`<div class="exam-chip"><b>${top.examiner_scale.score}</b>審查官尺度 · ${esc(top.examiner_scale.label)}</div>`:''}
           </div>
           <div class="screen-note">Prompt score ${top.final_score} · 審查官尺度 ${top.examiner_scale?top.examiner_scale.score+'（'+esc(top.examiner_scale.label)+'）':'-'} · Independent ${top.independent_score} · Weakest ${top.element_min}%</div>
           <div class="score-reasons" style="padding:.4rem 0 .8rem;border-bottom:none"><div class="rs-title">分數原因</div>${renderReasonsHtml(batchReasons(top))}</div>
           ${top.claim_summary?`<div class="claim-summary" style="padding:.4rem 0 .8rem;border-bottom:none"><div class="rs-title">請求項摘要（已與 ${results.length} 篇引證批次比對向量）</div>${esc(top.claim_summary.zh)}</div>`:''}
-          <div class="screen-note">Prompt 對齊：獨立項 75% + 相關附屬項 25%；核心要件缺失、衝突或進步性橋接會啟動 hard cap，附屬項不得突破獨立項上限。</div>
+          <div class="screen-note">Prompt 對齊：獨立項為主、相關附屬項為輔；核心要件缺失、衝突或進步性橋接會啟動 hard cap，附屬項不得突破獨立項上限。</div>
           <div class="screen-grid">
             ${renderMetric('Element Avg',top.element_avg)}
             ${renderMetric('Semantic',top.semantic)}
@@ -2564,7 +2492,7 @@ function renderMultiRows(results){
         <div class="b-text">${esc(r.citation_text)}</div>
         <div class="b-reasons">${renderReasonsHtml(batchReasons(r).filter(x=>x.kind!=='vector'),3)}</div>
         <div class="batch-detail">
-          <span>${r.summary_vector?'摘要向量 '+r.summary_vector.score+'%（第 '+r.vector_rank+' 名）':'摘要向量 -'}</span>
+          <span>${r.summary_vector?'接近度 '+r.summary_vector.score+'（第 '+r.vector_rank+' 名）':'接近度 -'}</span>
           ${r.examiner_scale?`<span>審查官尺度 ${r.examiner_scale.score}</span>`:''}
           <span>Claim ${esc(r.best_claim)}</span>
           <span>Avg ${r.element_avg}</span>
@@ -2915,6 +2843,7 @@ function runFormulaCheck(){
 }
 // v4.5.4：避免載入舊版。sw.js 不走 HTTP 快取；新版 service worker 接手時自動重新整理一次；
 // 切回分頁或從主畫面 App 回來時檢查是否有新版。
+// v4.7.1：網頁先用本機存檔開啟，新版可能在使用者貼上內容後才下載好；欄位有內容時只提示，不自動重新整理。
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const hadController=!!navigator.serviceWorker.controller;let _swReloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadController||_swReloaded)return;if(_msDirty.size){toast('新版已就緒，存好分數後請重新整理');return;}if([...document.querySelectorAll('textarea')].some(t=>t.value!==t.defaultValue)){toast('新版已就緒，用完後重新整理即可換新');return;}_swReloaded=true;location.reload();});
@@ -3156,8 +3085,8 @@ const _ss=document.createElement('style');_ss.textContent='@keyframes fadeIn{fro
 
 function init(){
   const wl=document.getElementById('wList');if(wl)wl.innerHTML=ATTRS.map(a=>`
-    <div class="w-row"><div class="w-head"><div class="w-name">${a.name}</div><div class="w-pct">${Math.round(a.weight*100)}%</div></div>
-    <div class="w-bg"><div class="w-fill" style="width:${a.weight*100}%;background:${a.color}"></div></div></div>`).join('');
+    <div class="w-row"><div class="w-head"><div class="w-name">${a.name}</div></div>
+    </div>`).join('');
   addClaimRow('1','','[說明書段落0001]','indep');
   renderDB();renderAudit();renderCalibInfo();renderSemanticCfg();renderScores();renderStoreBar();
 }
