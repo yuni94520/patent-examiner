@@ -518,7 +518,17 @@ details.more[open]>*:not(summary){animation:fadeUp .3s var(--ease);}
 details.records{margin:0 auto 2.5rem;width:calc(100% - 3rem);max-width:900px;border-top:1px solid var(--bd);}
 details.records:not(:has(.db-panel.vis)){display:none;}
 .ms-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:.8rem;padding:.9rem 1rem;border:1px solid var(--bd);border-radius:var(--rs);font-family:var(--sans);}
-.ms-form[hidden]{display:none;}.b-prev .ms-form{margin:.2rem 0 .9rem;}
+.ms-form[hidden],.cx[hidden]{display:none;}
+.cx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center;margin-top:.8rem;padding:.9rem 1rem;border:1px solid var(--bd);border-radius:var(--rs);font-family:var(--sans);}
+.cx-hd{grid-column:1/-1;font-size:13px;color:var(--pearl);}
+.cx-opts{display:flex;flex-wrap:wrap;gap:8px;}
+.cx-opts button{font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--bd);border-radius:var(--rs);background:transparent;color:inherit;cursor:pointer;}
+.cx-opts button:hover{border-color:var(--a1);}.cx-opts button:focus-visible{outline:2px solid var(--a1);outline-offset:2px;}
+.cx-opts button[aria-pressed="true"]{border-color:var(--a1);background:rgba(94,234,212,.12);color:var(--a1);}
+.cx-out{text-align:right;min-width:92px;}.cx-out b{display:block;font-family:var(--mono);font-size:28px;line-height:1.1;color:var(--a1);}.cx-out span,.cx-note{font-size:12px;color:var(--mt);}
+.cx-note{grid-column:1/-1;}.b-prev .cx{margin:.2rem 0 .8rem;}
+@media(max-width:640px){.cx{grid-template-columns:1fr;}.cx-out{text-align:left;}}
+.b-prev .ms-form{margin:.2rem 0 .9rem;}
 .ms-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mt);min-width:0;}
 .ms-form input,.ms-form select{font-size:14px!important;padding:7px 9px!important;min-width:0;width:100%;}
 .ms-form .ms-hd{grid-column:1/-1;font-size:13px;color:var(--pearl);}
@@ -635,7 +645,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.7.1-r1</span>
+  <span class="logo-ver">v4.8.0</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -660,6 +670,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依「與請求項的接近度」：本批引證都有的通用詞幾乎不加分，少數引證才有的關鍵詞加分最多，所以第一名的分數不一定最高；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
     <h4>05 審查官確認</h4>
     <p>單篇結果下方可按「確認為相關引證」或「確認不相關」，紀錄會存在這台電腦的瀏覽器，頁面最下方「驗證紀錄與稽核留痕」可匯出。</p>
+    <p><b>審查結論分：</b>點選審查結論（單篇全部揭露、單篇加簡單變更、需要第二篇引證、不足以核駁），系統依您的區間給分。結論由您判斷，不影響相似度和排序。</p>
     <p><b>我的分數：</b>單篇在結果下方填，批量則展開該列填。只記錄，不影響系統打分。頁面最下方可「一鍵匯出全部」，或按「複製，貼到試算表」貼進你的打分紀錄表。瀏覽器空間快滿時，頁面上方會提醒。</p>
     <h4>06 語意模型（選用）</h4>
     <p>沒設定時全部用本機規則計算。設定 Gemini Embedding 或自訂端點後，只有語意比對會把請求項元件與引證段落送去取向量，其餘都在本機。</p>
@@ -773,6 +784,7 @@ details.records .db-panel{margin:0 0 1rem;}
             <div class="hero-rule"></div>
             <div class="sc-add" id="scAdd"></div>
           </div>
+          <div class="cx" id="cxSingle" hidden></div>
           <details class="more" id="scoreMore">
           <summary><span class="more-lbl">分析細節</span><span class="more-hint">等級、審查官尺度、原因與要件明細</span></summary>
           <div class="score-hd">
@@ -1052,6 +1064,7 @@ details.records .db-panel{margin:0 0 1rem;}
 <script src="search-formula-check.js"></script>
 <script src="lexicon-prep.js"></script>
 <script src="score-log.js"></script>
+<script src="conclusion-scale.js"></script>
 <script src="simple-change.js"></script>
 <script>
 // ═══════════════════════════════════════
@@ -1954,6 +1967,7 @@ async function runCompare(){
   autoSave(pid,r);recordAudit(pid,claim,cit,r,'single');
   showSimpleChange(document.getElementById('scAdd'),claim,cit,r.elements,r.final_score);
   mountScoreForm(document.getElementById('msSingle'),{id:pid,claim,citation_no:'',claim_no:'',system_score:r.final_score,mode:'single'});
+  mountConclusion(document.getElementById('cxSingle'),document.getElementById('msSingle'));
   _hist.unshift({pid,score:r.final_score,tier:r.tier});if(_hist.length>20)_hist.pop();renderHist();
 }
 function renderScoreReasons(r){
@@ -2553,6 +2567,29 @@ function mountScoreForm(host,meta,onSaved){
   host.querySelector('button').onclick=save;
   host.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.tagName==='INPUT'){e.preventDefault();save();}};
 }
+// 審查結論分（conclusion-scale.js）：審查官點選結論後依區間給分。不影響相似度與排序，也不會替審查官填「我的分數」。
+// 和下方表單的「結論」是同一個欄位，兩邊互相同步。
+function mountConclusion(host,form){
+  const pick=()=>form.querySelector('[data-f="conclusion"]');if(!host||!form||!pick())return;
+  host.innerHTML=`<div class="cx-hd">審查結論分　<span class="ms-state">這篇引證對請求項的審查結論是哪一種？</span></div>
+    <div class="cx-opts" role="group" aria-label="審查結論">${ConclusionScale.LEVELS.map(l=>`<button type="button" data-c="${esc(l.conclusion)}">${esc(l.label)}</button>`).join('')}</div>
+    <div class="cx-out" aria-live="polite"></div>
+    <div class="cx-note">依您的給分區間取中間值，不影響相似度和排序，也不會填入「我的分數」。再按一次可取消。</div>`;
+  const draw=()=>{
+    const cur=pick().value,l=ConclusionScale.of(cur);
+    host.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===cur)));
+    host.querySelector('.cx-out').innerHTML=l?`<b>${l.score}</b><span>區間 ${l.min}–${l.max}</span>`:'<b>—</b><span>尚未點選</span>';
+  };
+  host.querySelector('.cx-opts').onclick=e=>{
+    const b=e.target.closest('[data-c]');if(!b)return;
+    const sel=pick();sel.value=b.dataset.c===sel.value?'':b.dataset.c;
+    sel.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  // 每次比對都會重建表單內容，先移除舊的同步，避免重複
+  if(form._cxDraw)form.removeEventListener('input',form._cxDraw);
+  form._cxDraw=draw;form.addEventListener('input',draw);
+  host.hidden=false;draw();
+}
 function mountBatchScoreForms(results,claim){
   [..._msDirty].filter(k=>k.startsWith('msBatch')).forEach(k=>_msDirty.delete(k));
   document.querySelectorAll('#mRows .b-row').forEach((row,i)=>{
@@ -2561,9 +2598,9 @@ function mountBatchScoreForms(results,claim){
     const badge=document.createElement('span');badge.className='ms-mine';row.querySelector('.b-id').appendChild(badge);
     const show=x=>{badge.textContent=x?`我的 ${x.my_score}`:'';};
     show(scoresLoad().find(x=>x.id===id));
-    const host=document.createElement('div');host.className='ms-form';host.id='msBatch'+i;host.hidden=true;row.querySelector('.b-prev').prepend(host);
+    const host=document.createElement('div');host.className='ms-form';host.id='msBatch'+i;host.hidden=true;const cx=document.createElement('div');cx.className='cx';cx.hidden=true;row.querySelector('.b-prev').prepend(cx,host);
     // 展開該列時才建立表單，並帶入同一請求項上一筆填過的案號
-    row.addEventListener('toggle',()=>{if(row.open&&!host.innerHTML)mountScoreForm(host,{id,claim,citation_no:r.citation_id,claim_no:r.best_claim,system_score:r.final_score,mode:'batch'},show);});
+    row.addEventListener('toggle',()=>{if(row.open&&!host.innerHTML){mountScoreForm(host,{id,claim,citation_no:r.citation_id,claim_no:r.best_claim,system_score:r.final_score,mode:'batch'},show);mountConclusion(cx,host);}});
   });
 }
 function renderScores(){
