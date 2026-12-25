@@ -634,92 +634,6 @@ details.records .db-panel{margin:0 0 1rem;}
 .lex-files em{margin-left:auto;font-style:normal;color:var(--mt);}
 .lex-pri{color:var(--a1);border:1px solid var(--bdm);padding:0 6px;border-radius:3px;font-size:10px;}
 
-/* ── Claim chart ── */
-.cc-chart{padding:1.1rem 1.3rem .6rem;border-top:1px solid var(--bd);}
-.cc-full{margin:.7rem 0 1.4rem;}
-.cc-full table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:640px;}
-.cc-full th,.cc-full td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--bd);font-size:13.5px;line-height:1.75;color:var(--tx);overflow-wrap:anywhere;font-weight:400;}
-.cc-full thead th{font-size:12.5px;color:var(--a1);}.cc-full thead th small{display:block;font-family:var(--mono);color:var(--pearl);font-size:12px;}
-.cc-full td:first-child b{display:block;color:var(--a1);font-size:12px;font-weight:600;}
-.cc-full .cc-claim th{background:var(--s2);color:var(--pearl);font-weight:600;padding:7px 10px;}
-.cc-tag{border:0;border-radius:var(--rs);padding:4px 9px;font-size:12px;font-weight:600;color:var(--c);background:var(--b);cursor:pointer;font-family:var(--sans);}
-.cc-tag.yes{--c:#6ee7b7;--b:rgba(52,211,153,.2);}.cc-tag.part{--c:#fcd34d;--b:rgba(251,191,36,.17);}.cc-tag.no{--c:#ff8db5;--b:rgba(255,77,141,.15);}
-.cc-tag:focus-visible,.cc-judge button:focus-visible{outline:2px solid var(--a1);outline-offset:2px;}
-.cc-q{margin-top:6px;}.cc-q mark{background:rgba(94,234,212,.2);color:var(--pearl);border-radius:2px;}
-.cc-para{font-family:var(--mono);color:var(--a1);font-size:12px;margin-right:4px;}
-.cc-near{margin-top:6px;font-size:12px;color:#8fa3aa;}
-.cc-links{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:7px;}
-.cc-links span{font-size:11.5px;line-height:1.5;padding:1px 7px;border-radius:3px;border:1px solid var(--bdm);color:#a9d9d0;}
-.cc-links .miss{border-color:rgba(255,77,141,.35);color:#e59ab5;}
-.cc-sec{margin-bottom:1.3rem;}.cc-sec ul{list-style:none;margin:.5rem 0 0;padding:0;}
-.cc-sec li{font-size:13.5px;line-height:1.75;color:var(--tx);padding:7px 0;border-bottom:1px solid var(--bd);overflow-wrap:anywhere;}
-.cc-sec li b{color:var(--a1);font-size:12px;margin-right:8px;}.cc-sec li>span{display:block;color:#ff8db5;font-size:12.5px;}
-.cc-sec li.bad{color:#ff8db5;}.cc-sec li.warn{color:#fcd34d;}
-.cc-dates{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:.6rem;}
-.cc-dates label{font-size:12.5px;color:#a9babf;display:flex;flex-direction:column;gap:4px;}
-.cc-dates input{background:var(--s2);color:var(--tx);border:1px solid var(--bdm);border-radius:var(--rs);padding:7px 9px;font-size:13px;}
-.cc-judge{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:#a9babf;margin-bottom:.6rem;}
-.cc-judge button{background:transparent;border:1px solid var(--bdm);border-radius:var(--rs);color:var(--tx);padding:6px 11px;font-size:12.5px;cursor:pointer;}
-.cc-judge button[aria-pressed=true]{background:rgba(94,234,212,.18);border-color:var(--a1);}
-.cc-out .btn-run{margin-left:0;}
-@media(max-width:640px){.cc-chart{padding:1rem .9rem .4rem;}
-  .cc-full table{min-width:0;display:block;}.cc-full tbody,.cc-full tr,.cc-full td,.cc-full .cc-claim th{display:block;}.cc-full thead{display:none;}
-  .cc-full td{border-bottom:0;padding:8px 2px;}.cc-full tr{border-bottom:1px solid var(--bdm);padding:6px 0;}
-  .cc-full td[data-ref]::before{content:attr(data-ref);display:block;font-size:11.5px;color:#8fa3aa;margin-bottom:3px;}
-  .cc-dates label{flex:1 1 140px;}}
-.cc-info,.cc-note{font-size:12px;line-height:1.7;color:#8fa3aa;}
-.cc-bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:10px;}
-.cc-bar label{font-size:12.5px;color:var(--tx);display:flex;align-items:center;gap:7px;}
-.cc-bar label[hidden]{display:none;}
-.cc-bar select{width:auto;background:var(--s2);color:var(--tx);border:1px solid var(--bdm);border-radius:var(--rs);padding:7px 9px;font-size:13px;}
-.cc-bar .btn-run{margin-left:auto;letter-spacing:.06em;}
-.cc-combo{padding:1.3rem 1.3rem 1rem;}
-.cc-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:#8fa3aa;}
-.cc-refs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:.5rem 0;}
-.cc-ref{font-family:var(--mono);font-size:16px;color:var(--pearl);overflow-wrap:anywhere;}
-.cc-ref small{color:var(--a1);font-size:11px;margin-right:6px;}
-.cc-plus{color:var(--a1);}
-.cc-cover{font-size:14px;color:var(--tx);}.cc-cover b{font-size:24px;font-weight:500;color:var(--a2);}
-.cc-gap{font-size:13px;color:var(--a4);margin-top:.4rem;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
-.cc-gap button{background:transparent;border:1px solid rgba(255,77,141,.5);color:var(--a4);border-radius:var(--rs);padding:4px 9px;font-size:12px;cursor:pointer;}
-.cc-scroll{overflow-x:auto;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);}
-.cc-table{border-collapse:separate;border-spacing:0;min-width:100%;}
-.cc-table th,.cc-table td{padding:6px;text-align:left;vertical-align:top;border-bottom:1px solid var(--bd);}
-.cc-table thead th{min-width:128px;max-width:190px;font-weight:400;font-size:12px;color:#a9babf;padding:10px 8px;}
-.cc-table thead th b{display:block;color:var(--pearl);font-weight:600;margin-bottom:3px;}
-.cc-table thead th span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;}
-.cc-table .cc-h0{position:sticky;left:0;z-index:1;background:var(--s1);min-width:112px;max-width:180px;width:180px;vertical-align:middle;}
-.cc-h0 label{display:flex;gap:7px;align-items:center;font-family:var(--mono);font-size:12px;color:var(--tx);cursor:pointer;}
-.cc-h0 label span{overflow-wrap:anywhere;}
-.cc-h0 input{accent-color:var(--a1);width:16px;height:16px;flex:none;}
-.cc-table tr.in .cc-h0{box-shadow:inset 0 0 0 1px var(--a1);}
-.cc-table tr.off td{opacity:.35;}
-.cc-cell{width:100%;min-height:50px;border:1px solid transparent;border-radius:var(--rs);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--c);background:var(--b);font-family:var(--sans);}
-.cc-cell b{font-size:13px;font-weight:600;}.cc-cell small{font-size:11px;color:var(--tx);opacity:.8;}
-.cc-cell.yes,.cc-legend .yes{--c:#6ee7b7;--b:rgba(52,211,153,.2);}
-.cc-cell.part,.cc-legend .part{--c:#fcd34d;--b:rgba(251,191,36,.17);}
-.cc-cell.no,.cc-legend .no{--c:#ff8db5;--b:rgba(255,77,141,.15);}
-.cc-cell.pick{border-color:var(--c);box-shadow:0 0 0 1px var(--c);}
-.cc-cell.on{outline:2px solid var(--pearl);outline-offset:2px;}
-.cc-cell:focus-visible,.cc-v button:focus-visible,.cc-gap button:focus-visible{outline:2px solid var(--a1);outline-offset:2px;}
-.cc-legend{display:flex;flex-wrap:wrap;gap:8px;padding:.8rem 1.3rem;font-size:12px;}
-.cc-legend span{padding:2px 9px;border-radius:var(--rs);color:var(--c);background:var(--b);}
-.cc-legend .cc-pickkey{color:#a9babf;border:1px solid #a9babf;}
-.cc-detail{padding:.4rem 1.3rem 1rem;}
-.cc-el{font-size:14px;line-height:1.7;color:var(--pearl);margin:.4rem 0 .8rem;}
-.cc-p{display:flex;gap:14px;padding:.9rem 0;border-top:1px solid var(--bd);}
-.cc-pt{flex:1;min-width:0;font-size:13.5px;line-height:1.75;color:var(--tx);overflow-wrap:anywhere;}
-.cc-p.down .cc-pt{opacity:.5;}
-.cc-meta{font-family:var(--mono);font-size:11.5px;color:var(--a1);}
-.cc-v{display:flex;flex-direction:column;gap:6px;flex:none;}
-.cc-v button{background:transparent;border:1px solid var(--bdm);border-radius:var(--rs);color:var(--tx);font-size:12.5px;padding:9px 11px;cursor:pointer;white-space:nowrap;}
-.cc-v button[data-vote=up][aria-pressed=true]{background:rgba(52,211,153,.22);border-color:var(--a2);}
-.cc-v button[data-vote=down][aria-pressed=true]{background:rgba(255,77,141,.2);border-color:var(--a4);}
-.cc-foot{padding:0 1.3rem 1.2rem;}
-.cc-store{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12.5px;color:var(--tx);}
-.cc-store .cc-note{flex-basis:100%;}
-@media(max-width:640px){.cc-p{flex-direction:column;gap:9px;}.cc-v{flex-direction:row;}.cc-v button{flex:1;}.cc-bar .btn-run{margin-left:0;width:100%;}
-  .cc-table .cc-h0{width:104px;min-width:104px;max-width:104px;}.cc-table thead th{min-width:112px;}}
 </style>
 </head>
 <body>
@@ -810,7 +724,7 @@ details.records .db-panel{margin:0 0 1rem;}
       <button class="tab-btn" onclick="switchTab('keyword',this)">① 檢索式</button>
       <button class="tab-btn active" onclick="switchTab('compare',this)">② 相似度比對</button>
       <button class="tab-btn" onclick="switchTab('multi',this)">②b 批量引證</button>
-      <button class="tab-btn" onclick="switchTab('chart',this)">②c Claim chart</button>
+      <button class="tab-btn" onclick="switchTab('chart',this);loadClaimChart()">②c Claim chart</button>
       <button class="tab-btn" onclick="switchTab('rebuttal',this)">③ 申復判斷</button>
       <button class="tab-btn" onclick="switchTab('draft',this)">④ 意見稿</button>
     </div>
@@ -973,34 +887,8 @@ details.records .db-panel{margin:0 0 1rem;}
       </div>
     </div>
 
-    <!-- ══ TAB 2c: Claim chart ══ -->
-    <div class="tab-pane" id="tab-chart">
-      <div class="content">
-        <div class="card">
-          <div class="card-hd"><div class="step-num">C</div><div class="card-title">Claim chart</div><div class="card-sub">要件 × 引證</div></div>
-          <div class="card-body">
-            <div class="fg"><label for="ccClaim">請求項</label><textarea id="ccClaim" rows="5" placeholder="貼上請求項全文，獨立項和附屬項可以一起貼"></textarea></div>
-            <div class="fg"><label for="ccCits">引證（最多 20 篇）</label><textarea id="ccCits" rows="8" placeholder="引證1(US2019/0304565A1)&#10;貼上引證內容，保留【0012】這類段落編號&#10;&#10;引證2(CN110322923A)&#10;貼上引證內容"></textarea><div class="cc-info" id="ccInfo">尚未解析</div></div>
-            <div class="cc-bar">
-              <label id="ccNoBox" hidden>比對 <select id="ccNo"></select></label>
-              <label>組合最多 <select id="ccMax"><option value="1">1 篇</option><option value="2">2 篇</option><option value="3" selected>3 篇</option></select></label>
-              <button class="btn-ghost" type="button" id="ccPull">帶入②或②b 的內容</button>
-              <button class="btn-run" type="button" id="ccBtn">產生 claim chart</button>
-            </div>
-          </div>
-        </div>
-        <div class="card" id="ccOut" hidden>
-          <div class="cc-combo" id="ccCombo"></div>
-          <div class="cc-scroll"><table class="cc-table" id="ccTable"></table></div>
-          <div class="cc-legend"><span class="yes">有對應</span><span class="part">部分對應</span><span class="no">找不到</span><span class="cc-pickkey">外框＝建議採用</span></div>
-          <div class="cc-detail" id="ccDetail"></div>
-          <div class="cc-chart" id="ccChart"></div>
-          <div class="cc-note cc-foot">顏色是文字比對結果，不等於法律上的「已揭露」，請看段落確認。取消勾選可排除日期太晚的引證。</div>
-        </div>
-        <div class="cc-store"><span id="ccCount"></span><button class="btn-ghost" type="button" id="ccExport">↓ 匯出按讚紀錄</button><button class="btn-ghost" type="button" id="ccClear">清除</button>
-          <div class="cc-note">紀錄含要件與段落文字，只存在這個瀏覽器，不會上傳。匯出檔可能含未公開案件，請依局內規定保管。</div></div>
-      </div>
-    </div>
+    <!-- ══ TAB 2c: Claim chart（內容在 claim-chart/，點分頁才載入） ══ -->
+    <div class="tab-pane" id="tab-chart"></div>
 
     <!-- ══ TAB 3: 關鍵字 ══ -->
     <div class="tab-pane" id="tab-keyword">
@@ -1183,8 +1071,6 @@ details.records .db-panel{margin:0 0 1rem;}
 <script src="score-log.js"></script>
 <script src="conclusion-scale.js"></script>
 <script src="simple-change.js"></script>
-<script src="claim-chart.js"></script>
-<script src="claim-chart-docx.js"></script>
 <script>
 // ═══════════════════════════════════════
 // 8D CORE (保留原有邏輯，完整呈現)
@@ -2740,7 +2626,7 @@ function renderStoreBar(){
 function downloadText(text,name,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);}
 function exportAll(){
   const db=dbLoad(),scores=scoresLoad(),audit=auditLoad(),stamp=new Date().toISOString().slice(0,16).replace(/[-:]/g,'');
-  downloadText(JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,exported_at:new Date().toISOString(),scores,passage_votes:ClaimChart.load(localStorage),...db,audit}),`pat_sim_all_${stamp}.json`,'application/json');
+  downloadText(JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,exported_at:new Date().toISOString(),scores,passage_votes:claimChartVotes(),...db,audit}),`pat_sim_all_${stamp}.json`,'application/json');
   toast(`已匯出：我的分數 ${scores.length} 筆、驗證 ${db.cases.length} 筆、稽核 ${audit.length} 筆`);
 }
 function exportScoresCSV(){const l=scoresLoad();if(!l.length){toast('還沒有我的分數',true);return;}downloadText(ScoreLog.toCSV(l),'審查打分紀錄_'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8');toast(`已匯出 ${l.length} 筆`);}
@@ -2910,7 +2796,7 @@ function renderDB(){
 }
 function delCase(i){const db=dbLoad();db.cases.splice(i,1);dbSave(db);refitCalib(false);renderDB();renderCalibInfo();}
 function exportDB(){const db=dbLoad(),b=new Blob([JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,...db},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pat_sim_v38_'+new Date().toISOString().slice(0,10)+'.json';a.click();toast(`已匯出 ${db.cases.length} 筆`);}
-function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}if(Array.isArray(d.rebuttals))for(const rb of d.rebuttals){if(!db.rebuttals.some(x=>x.id===rb.id))db.rebuttals.push(rb);}if(!dbSave(db)){toast('瀏覽器空間不足，沒有載入',true);return;}const ms=ScoreLog.merge(scoresLoad(),d.scores);if(ms.added||ms.updated){if(!scoresSave(ms.list)){toast('瀏覽器空間不足，「我的分數」沒有載入',true);return;}}const pv=ClaimChart.merge(ClaimChart.load(localStorage),d.passage_votes);if(pv.changed){if(!safeSet(ClaimChart.KEY,JSON.stringify(pv.list),true)){toast('瀏覽器空間不足，按讚紀錄沒有載入',true);return;}window.ClaimChartUI?.refresh();}refitCalib(false);renderDB();renderCalibInfo();renderScores();toast(`新增${a}，更新${u}`+(pv.added?`；按讚紀錄新增${pv.added}`:'')+(ms.added||ms.updated?`；我的分數新增${ms.added}，更新${ms.updated}`:''));}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
+function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}if(Array.isArray(d.rebuttals))for(const rb of d.rebuttals){if(!db.rebuttals.some(x=>x.id===rb.id))db.rebuttals.push(rb);}if(!dbSave(db)){toast('瀏覽器空間不足，沒有載入',true);return;}const ms=ScoreLog.merge(scoresLoad(),d.scores);if(ms.added||ms.updated){if(!scoresSave(ms.list)){toast('瀏覽器空間不足，「我的分數」沒有載入',true);return;}}if(Array.isArray(d.passage_votes)&&d.passage_votes.length)loadClaimChart().then(()=>ClaimChartUI.importVotes(d.passage_votes)).catch(()=>{});refitCalib(false);renderDB();renderCalibInfo();renderScores();toast(`新增${a}，更新${u}`+(ms.added||ms.updated?`；我的分數新增${ms.added}，更新${ms.updated}`:''));}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
 function clearDB(){if(!confirm('確定清除所有驗證紀錄與校準模型？'))return;localStorage.removeItem(DB_KEY);localStorage.removeItem(CALIB_KEY);_storeFull=false;renderDB();renderCalibInfo();renderStoreBar();toast('已清除驗證庫');}
 function renderAudit(){const rows=auditLoad(),tb=document.getElementById('auditBody');if(!tb)return;if(!rows.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--dm);padding:12px;font-family:var(--mono);font-size:9px;">尚無稽核紀錄</td></tr>';return;}tb.innerHTML=[...rows].reverse().slice(0,120).map(r=>`<tr><td>${r.timestamp.slice(0,19).replace('T',' ')}</td><td style="color:var(--a1)">${esc(r.id)}</td><td>${esc(r.scoring_version)}</td><td>${r.raw_score}</td><td>${r.final_score}</td><td>${r.element_min}%</td><td>${r.mode}</td></tr>`).join('');}
 function exportAudit(){const a=auditLoad(),b=new Blob([JSON.stringify(a,null,2)],{type:'application/json'}),x=document.createElement('a');x.href=URL.createObjectURL(b);x.download='pat_sim_v36_audit_'+new Date().toISOString().slice(0,10)+'.json';x.click();}
@@ -3011,6 +2897,17 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 // ═══════════════════════════════════════
 // UI UTILS
 // ═══════════════════════════════════════
+// Claim chart 是獨立模組，全部在 claim-chart/；第一次用到才載入，主程式只負責呼叫。
+let _ccLoad=null;
+function loadClaimChart(){
+  if(window.ClaimChartUI)return Promise.resolve();
+  const add=(tag,at)=>new Promise((ok,ng)=>{const el=Object.assign(document.createElement(tag),at);el.onload=ok;el.onerror=()=>ng(new Error('載入失敗'));document.head.appendChild(el);});
+  return _ccLoad||=(async()=>{
+    await add('link',{rel:'stylesheet',href:'claim-chart/style.css'});
+    for(const f of ['core','docx','ui'])await add('script',{src:`claim-chart/${f}.js`});
+  })().catch(e=>{_ccLoad=null;console.warn('claim chart',e);toast('Claim chart 載入失敗，請檢查網路後再點一次',true);throw e;});
+}
+function claimChartVotes(){try{return JSON.parse(localStorage.getItem('pat_sim_passage_votes_v1')||'[]');}catch{return [];}}
 function switchTab(id,btn){
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
@@ -3266,6 +3163,5 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 
 </script>
-<script src="claim-chart-ui.js"></script>
 </body>
 </html>

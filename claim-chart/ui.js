@@ -1,6 +1,33 @@
-// Claim chart 分頁的畫面：要件 × 引證矩陣、逐特徵對照表、差異特徵、引用前請確認、輸出 Word。邏輯在 claim-chart.js；切分、檢索、計分沿用 index.html 既有函式。
+// Claim chart 分頁的畫面：要件 × 引證矩陣、逐特徵對照表、差異特徵、引用前請確認、輸出 Word。邏輯在 core.js，Word 檔在 docx.js，樣式在 style.css；切分、檢索、計分沿用 index.html 既有函式。
 (function(){
   'use strict';
+  const HTML=`
+      <div class="content">
+        <div class="card">
+          <div class="card-hd"><div class="step-num">C</div><div class="card-title">Claim chart</div><div class="card-sub">要件 × 引證</div></div>
+          <div class="card-body">
+            <div class="fg"><label for="ccClaim">請求項</label><textarea id="ccClaim" rows="5" placeholder="貼上請求項全文，獨立項和附屬項可以一起貼"></textarea></div>
+            <div class="fg"><label for="ccCits">引證（最多 20 篇）</label><textarea id="ccCits" rows="8" placeholder="引證1(US2019/0304565A1)&#10;貼上引證內容，保留【0012】這類段落編號&#10;&#10;引證2(CN110322923A)&#10;貼上引證內容"></textarea><div class="cc-info" id="ccInfo">尚未解析</div></div>
+            <div class="cc-bar">
+              <label id="ccNoBox" hidden>比對 <select id="ccNo"></select></label>
+              <label>組合最多 <select id="ccMax"><option value="1">1 篇</option><option value="2">2 篇</option><option value="3" selected>3 篇</option></select></label>
+              <button class="btn-ghost" type="button" id="ccPull">帶入②或②b 的內容</button>
+              <button class="btn-run" type="button" id="ccBtn">產生 claim chart</button>
+            </div>
+          </div>
+        </div>
+        <div class="card" id="ccOut" hidden>
+          <div class="cc-combo" id="ccCombo"></div>
+          <div class="cc-scroll"><table class="cc-table" id="ccTable"></table></div>
+          <div class="cc-legend"><span class="yes">有對應</span><span class="part">部分對應</span><span class="no">找不到</span><span class="cc-pickkey">外框＝建議採用</span></div>
+          <div class="cc-detail" id="ccDetail"></div>
+          <div class="cc-chart" id="ccChart"></div>
+          <div class="cc-note cc-foot">顏色是文字比對結果，不等於法律上的「已揭露」，請看段落確認。取消勾選可排除日期太晚的引證。</div>
+        </div>
+        <div class="cc-store"><span id="ccCount"></span><button class="btn-ghost" type="button" id="ccExport">↓ 匯出按讚紀錄</button><button class="btn-ghost" type="button" id="ccClear">清除</button>
+          <div class="cc-note">紀錄含要件與段落文字，只存在這個瀏覽器，不會上傳。匯出檔可能含未公開案件，請依局內規定保管。</div></div>
+      </div>
+`;
   const C=window.ClaimChart,$=id=>document.getElementById(id);
   let S=null,busy=false,run=0; // S={rows:[{claim,dep,n,text}],elements,multi,cits:[{id,text,use,date}],cells[r][e]={base,ev,passages,judge},lex,open,caseDate}
   const votes=()=>C.load(localStorage);
@@ -197,7 +224,8 @@
   function exportVotes(){const l=votes();if(!l.length){toast('還沒有按讚紀錄',true);return;}downloadText(JSON.stringify({schema:'pat_sim_votes_v1',exported_at:new Date().toISOString(),passage_votes:l},null,2),`claim_chart_votes_${new Date().toISOString().slice(0,10)}.json`,'application/json');toast(`已匯出 ${l.length} 筆`);}
   function clearVotes(){if(!votes().length){toast('還沒有按讚紀錄',true);return;}if(!confirm('確定清除全部按讚紀錄？清除前請先匯出。'))return;localStorage.removeItem(C.KEY);if(S)for(const row of S.cells)for(const c of row)if(c.passages)c.passages.forEach(p=>p.vote='');render();renderCount();}
 
-  document.addEventListener('DOMContentLoaded',()=>{
+  function init(){
+    $('tab-chart').innerHTML=HTML;
     $('ccBtn').onclick=build;$('ccPull').onclick=pull;$('ccExport').onclick=exportVotes;$('ccClear').onclick=clearVotes;
     $('ccMax').onchange=()=>{if(S)render();};
     let t;$('ccClaim').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(claimChoices,200);});
@@ -209,6 +237,13 @@
     $('ccChart').addEventListener('change',ev=>{if(ev.target.dataset.date)setDate(ev.target);});
     $('ccCombo').addEventListener('click',ev=>{const b=ev.target.closest('[data-goto]');if(b)$('ccE'+b.dataset.goto).scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});});
     renderCount();
-  });
-  window.ClaimChartUI={refresh:renderCount};
+  }
+  // 從「一鍵匯出」的檔案載回按讚紀錄
+  function importVotes(list){
+    const m=C.merge(votes(),list);if(!m.changed)return;
+    if(!safeSet(C.KEY,JSON.stringify(m.list),true)){toast('瀏覽器空間不足，按讚紀錄沒有載入',true);return;}
+    renderCount();
+  }
+  init();
+  window.ClaimChartUI={importVotes};
 })();

@@ -4,7 +4,7 @@
 const CACHE='pat-sim-v4.9.0';
 // 詞庫約 14 MB，另外存放，換版時不必重新下載。詞庫內容有更動時，請更改這個名稱。
 const LEX_CACHE='pat-sim-lexicon-1',isLex=u=>u.pathname.endsWith('/lexicon/tipo-glossary.tsv');
-const SHELL=['./','index.html','zh-canon.js','learned-lexicon.js','vocab.js','score-api.js','citation-ranker.js','rules/examiner-rules-v4.js','rule-engine-v4.js','case-identity.js','rebuttal-criteria.js','search-formula-check.js','lexicon-prep.js','score-log.js','conclusion-scale.js','simple-change.js','claim-chart.js','claim-chart-docx.js','claim-chart-ui.js','lexicon-worker.js','manifest.webmanifest','icon.svg'];
+const SHELL=['./','index.html','zh-canon.js','learned-lexicon.js','vocab.js','score-api.js','citation-ranker.js','rules/examiner-rules-v4.js','rule-engine-v4.js','case-identity.js','rebuttal-criteria.js','search-formula-check.js','lexicon-prep.js','score-log.js','conclusion-scale.js','simple-change.js','claim-chart/style.css','claim-chart/core.js','claim-chart/docx.js','claim-chart/ui.js','lexicon-worker.js','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==LEX_CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
