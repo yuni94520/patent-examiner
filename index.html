@@ -645,7 +645,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.8.0</span>
+  <span class="logo-ver">v4.9.0</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -668,6 +668,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <p>首屏只顯示分數。點分數下方的「[+] 分析細節」，可以看等級、審查官尺度、預測核駁類型、分數原因、請求項摘要，以及排序分數、S／X／U 驗證、元件證據、8D 結構四層明細。</p>
     <h4>04 批量引證</h4>
     <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依「與請求項的接近度」：本批引證都有的通用詞幾乎不加分，少數引證才有的關鍵詞加分最多，所以第一名的分數不一定最高；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
+    <p><b>Claim chart：</b>一列一篇引證、一欄一個要件。上方列出能對應最多要件的組合；點任一格可看段落，按「有對應」或「沒對應」會改變該格與建議組合，不影響其他分頁的分數；也可以直接改判。下方的逐特徵對照表列出段落號、原文、詞庫對應和對應度（0 到 1，由系統的要件分數換算），接著是差異特徵和引用前請確認，可下載 Word 或複製成意見書的「特徵【[0012] 原文】」格式。</p>
     <h4>05 審查官確認</h4>
     <p>單篇結果下方可按「確認為相關引證」或「確認不相關」，紀錄會存在這台電腦的瀏覽器，頁面最下方「驗證紀錄與稽核留痕」可匯出。</p>
     <p><b>審查結論分：</b>點選審查結論（單篇全部揭露、單篇加簡單變更、需要第二篇引證、不足以核駁），系統依您的區間給分。結論由您判斷，不影響相似度和排序。</p>
@@ -723,6 +724,7 @@ details.records .db-panel{margin:0 0 1rem;}
       <button class="tab-btn" onclick="switchTab('keyword',this)">① 檢索式</button>
       <button class="tab-btn active" onclick="switchTab('compare',this)">② 相似度比對</button>
       <button class="tab-btn" onclick="switchTab('multi',this)">②b 批量引證</button>
+      <button class="tab-btn" onclick="switchTab('chart',this);loadClaimChart()">②c Claim chart</button>
       <button class="tab-btn" onclick="switchTab('rebuttal',this)">③ 申復判斷</button>
       <button class="tab-btn" onclick="switchTab('draft',this)">④ 意見稿</button>
     </div>
@@ -884,6 +886,9 @@ details.records .db-panel{margin:0 0 1rem;}
         </div>
       </div>
     </div>
+
+    <!-- ══ TAB 2c: Claim chart（內容在 claim-chart/，點分頁才載入） ══ -->
+    <div class="tab-pane" id="tab-chart"></div>
 
     <!-- ══ TAB 3: 關鍵字 ══ -->
     <div class="tab-pane" id="tab-keyword">
@@ -2621,7 +2626,7 @@ function renderStoreBar(){
 function downloadText(text,name,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);}
 function exportAll(){
   const db=dbLoad(),scores=scoresLoad(),audit=auditLoad(),stamp=new Date().toISOString().slice(0,16).replace(/[-:]/g,'');
-  downloadText(JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,exported_at:new Date().toISOString(),scores,...db,audit}),`pat_sim_all_${stamp}.json`,'application/json');
+  downloadText(JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,exported_at:new Date().toISOString(),scores,passage_votes:claimChartVotes(),...db,audit}),`pat_sim_all_${stamp}.json`,'application/json');
   toast(`已匯出：我的分數 ${scores.length} 筆、驗證 ${db.cases.length} 筆、稽核 ${audit.length} 筆`);
 }
 function exportScoresCSV(){const l=scoresLoad();if(!l.length){toast('還沒有我的分數',true);return;}downloadText(ScoreLog.toCSV(l),'審查打分紀錄_'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8');toast(`已匯出 ${l.length} 筆`);}
@@ -2791,7 +2796,7 @@ function renderDB(){
 }
 function delCase(i){const db=dbLoad();db.cases.splice(i,1);dbSave(db);refitCalib(false);renderDB();renderCalibInfo();}
 function exportDB(){const db=dbLoad(),b=new Blob([JSON.stringify({schema:'pat_sim_v38',scoring_version:SCORING_VERSION,...db},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pat_sim_v38_'+new Date().toISOString().slice(0,10)+'.json';a.click();toast(`已匯出 ${db.cases.length} 筆`);}
-function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}if(Array.isArray(d.rebuttals))for(const rb of d.rebuttals){if(!db.rebuttals.some(x=>x.id===rb.id))db.rebuttals.push(rb);}if(!dbSave(db)){toast('瀏覽器空間不足，沒有載入',true);return;}const ms=ScoreLog.merge(scoresLoad(),d.scores);if(ms.added||ms.updated){if(!scoresSave(ms.list)){toast('瀏覽器空間不足，「我的分數」沒有載入',true);return;}}refitCalib(false);renderDB();renderCalibInfo();renderScores();toast(`新增${a}，更新${u}`+(ms.added||ms.updated?`；我的分數新增${ms.added}，更新${ms.updated}`:''));}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
+function importDB(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result),cs=d.cases||(Array.isArray(d)?d:[]),db=dbLoad();let a=0,u=0;for(const c of cs){const i=db.cases.findIndex(x=>x.id===c.id);if(i>=0){db.cases[i]=c;u++;}else{db.cases.push(c);a++;}}if(Array.isArray(d.rebuttals))for(const rb of d.rebuttals){if(!db.rebuttals.some(x=>x.id===rb.id))db.rebuttals.push(rb);}if(!dbSave(db)){toast('瀏覽器空間不足，沒有載入',true);return;}const ms=ScoreLog.merge(scoresLoad(),d.scores);if(ms.added||ms.updated){if(!scoresSave(ms.list)){toast('瀏覽器空間不足，「我的分數」沒有載入',true);return;}}if(Array.isArray(d.passage_votes)&&d.passage_votes.length)loadClaimChart().then(()=>ClaimChartUI.importVotes(d.passage_votes)).catch(()=>{});refitCalib(false);renderDB();renderCalibInfo();renderScores();toast(`新增${a}，更新${u}`+(ms.added||ms.updated?`；我的分數新增${ms.added}，更新${ms.updated}`:''));}catch{toast('JSON 格式錯誤',true);}};r.readAsText(f);e.target.value='';}
 function clearDB(){if(!confirm('確定清除所有驗證紀錄與校準模型？'))return;localStorage.removeItem(DB_KEY);localStorage.removeItem(CALIB_KEY);_storeFull=false;renderDB();renderCalibInfo();renderStoreBar();toast('已清除驗證庫');}
 function renderAudit(){const rows=auditLoad(),tb=document.getElementById('auditBody');if(!tb)return;if(!rows.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;color:var(--dm);padding:12px;font-family:var(--mono);font-size:9px;">尚無稽核紀錄</td></tr>';return;}tb.innerHTML=[...rows].reverse().slice(0,120).map(r=>`<tr><td>${r.timestamp.slice(0,19).replace('T',' ')}</td><td style="color:var(--a1)">${esc(r.id)}</td><td>${esc(r.scoring_version)}</td><td>${r.raw_score}</td><td>${r.final_score}</td><td>${r.element_min}%</td><td>${r.mode}</td></tr>`).join('');}
 function exportAudit(){const a=auditLoad(),b=new Blob([JSON.stringify(a,null,2)],{type:'application/json'}),x=document.createElement('a');x.href=URL.createObjectURL(b);x.download='pat_sim_v36_audit_'+new Date().toISOString().slice(0,10)+'.json';x.click();}
@@ -2892,6 +2897,17 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 // ═══════════════════════════════════════
 // UI UTILS
 // ═══════════════════════════════════════
+// Claim chart 是獨立模組，全部在 claim-chart/；第一次用到才載入，主程式只負責呼叫。
+let _ccLoad=null;
+function loadClaimChart(){
+  if(window.ClaimChartUI)return Promise.resolve();
+  const add=(tag,at)=>new Promise((ok,ng)=>{const el=Object.assign(document.createElement(tag),at);el.onload=ok;el.onerror=()=>ng(new Error('載入失敗'));document.head.appendChild(el);});
+  return _ccLoad||=(async()=>{
+    await add('link',{rel:'stylesheet',href:'claim-chart/style.css'});
+    for(const f of ['core','docx','ui'])await add('script',{src:`claim-chart/${f}.js`});
+  })().catch(e=>{_ccLoad=null;console.warn('claim chart',e);toast('Claim chart 載入失敗，請檢查網路後再點一次',true);throw e;});
+}
+function claimChartVotes(){try{return JSON.parse(localStorage.getItem('pat_sim_passage_votes_v1')||'[]');}catch{return [];}}
 function switchTab(id,btn){
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
