@@ -645,7 +645,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.9.0</span>
+  <span class="logo-ver">v4.11.0</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -724,7 +724,8 @@ details.records .db-panel{margin:0 0 1rem;}
       <button class="tab-btn" onclick="switchTab('keyword',this)">① 檢索式</button>
       <button class="tab-btn active" onclick="switchTab('compare',this)">② 相似度比對</button>
       <button class="tab-btn" onclick="switchTab('multi',this)">②b 批量引證</button>
-      <button class="tab-btn" onclick="switchTab('chart',this);loadClaimChart()">②c Claim chart</button>
+      <button class="tab-btn" onclick="switchTab('quick',this);loadQuickScreen()">②c 競賽快篩</button>
+      <button class="tab-btn" onclick="switchTab('chart',this);loadClaimChart()">②d Claim chart</button>
       <button class="tab-btn" onclick="switchTab('rebuttal',this)">③ 申復判斷</button>
       <button class="tab-btn" onclick="switchTab('draft',this)">④ 意見稿</button>
     </div>
@@ -887,7 +888,10 @@ details.records .db-panel{margin:0 0 1rem;}
       </div>
     </div>
 
-    <!-- ══ TAB 2c: Claim chart（內容在 claim-chart/，點分頁才載入） ══ -->
+    <!-- ══ TAB 2c: 競賽快篩（quick-screen/，點分頁時才載入） ══ -->
+    <div class="tab-pane" id="tab-quick"></div>
+
+    <!-- ══ TAB 2d: Claim chart（內容在 claim-chart/，點分頁才載入） ══ -->
     <div class="tab-pane" id="tab-chart"></div>
 
     <!-- ══ TAB 3: 關鍵字 ══ -->
@@ -2897,6 +2901,13 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 // ═══════════════════════════════════════
 // UI UTILS
 // ═══════════════════════════════════════
+let _quickScreenP=null;
+function loadQuickScreen(){
+  if(window.QuickScreenUI||_quickScreenP)return _quickScreenP;
+  const add=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error(src));document.body.appendChild(s);});
+  const css=document.createElement('link');css.rel='stylesheet';css.href='quick-screen/style.css';document.head.appendChild(css);
+  return _quickScreenP=add('quick-screen/core.js').then(()=>add('quick-screen/ui.js')).catch(e=>{_quickScreenP=null;toast('競賽快篩載入失敗：'+e.message,true);});
+}
 // Claim chart 是獨立模組，全部在 claim-chart/；第一次用到才載入，主程式只負責呼叫。
 let _ccLoad=null;
 function loadClaimChart(){
