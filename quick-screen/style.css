@@ -39,6 +39,7 @@
 .qs-two{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 .qs-form{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd);font-size:13px}
 .qs-form>div{min-width:0}.qs-form b{display:block;font-weight:600}.qs-form code{display:block;font-size:12.5px;color:var(--mt);overflow-wrap:anywhere;margin-top:3px}.qs-form em{color:var(--a4);font-style:normal}
-.qs-form button{flex:none}
+.qs-go{display:flex;gap:8px;flex:none}.qs-go a{text-decoration:none}
+@media(max-width:600px){.qs-go{flex-direction:column}}
 @media(max-width:600px){.qs-two{grid-template-columns:1fr}}
 .qs-gen #qsMake{margin-top:12px}
