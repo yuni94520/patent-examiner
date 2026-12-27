@@ -28,7 +28,8 @@
     $('tab-quick').innerHTML=`<div class="content"><div class="card">
       <div class="card-hd"><div class="step-num">C</div><div class="card-title">競賽快篩</div><div class="card-sub">把每次檢索的結果都貼進來，合併重排，不打分數</div></div>
       <div class="card-body">
-        <details class="qs-gen" id="qsGen"><summary>產生 GPSS 檢索式</summary>
+        <details class="qs-gen" id="qsGen"><summary>產生檢索式（GPSS、Google Patents）</summary>
+          <div class="fg"><label for="qsSite">檢索平台</label><select id="qsSite"><option value="gpss">GPSS</option><option value="google">Google Patents</option></select></div>
           <div class="fg"><label for="qsFeat">技術特徵與同義詞</label><textarea id="qsFeat" rows="4" placeholder="一行一個特徵，第一行放必要技術特徵。同義詞用頓號隔開，例如：&#10;電容、電容器&#10;溝槽、凹槽&#10;介電層、絕緣層"></textarea></div>
           <div class="qs-two"><div class="fg"><label for="qsIpc">IPC 細分類（選填，建議 3 到 5 個）</label><input type="text" id="qsIpc" placeholder="H10B 12/00、H10D 1/68"></div>
           <div class="fg"><label for="qsDate">公開日不晚於（選填）</label><input type="text" id="qsDate" inputmode="numeric" placeholder="20240828"></div></div>
@@ -43,16 +44,18 @@
     try{$('qsVec').checked=localStorage.getItem(VEC.key)==='1';}catch{}
     $('qsVec').onchange=e=>{try{localStorage.setItem(VEC.key,e.target.checked?'1':'0');}catch{}};
     $('qsMake').onclick=make;
+    $('qsSite').onchange=()=>{if($('qsForms').innerHTML)make();};
     $('qsAdd').onclick=()=>add($('qsName').value.trim(),$('qsRaw').value);
     $('qsFile').onchange=async e=>{for(const f of e.target.files)await add(f.name.replace(/\.\w+$/,''),await f.text());e.target.value='';};
     $('qsReset').onclick=()=>{rounds.length=0;read.clear();last=null;$('qsOut').innerHTML='';$('qsRaw').value='';$('qsName').value='';};
   }
   const copy=(text,msg)=>navigator.clipboard?.writeText(text).then(()=>toast(msg)).catch(()=>toast('瀏覽器不允許複製',true));
   function make(){
-    const list=Q.gpssQueries($('qsFeat').value,$('qsIpc').value,$('qsDate').value);
+    const google=$('qsSite').value==='google',list=google?Q.googleQueries($('qsFeat').value,$('qsIpc').value,$('qsDate').value,window.ZhCanon?.chars):Q.gpssQueries($('qsFeat').value,$('qsIpc').value,$('qsDate').value);
     if(!list.length){toast('請先填必要技術特徵',true);return;}
     const hint={'欄位':'欄位路：從上往下越來越窄，先用篇數讀得完的那一式。','IPC':'IPC 路：另外跑，不要併進欄位路。引證的 IPC 可能和你選的不同。'};
-    $('qsForms').innerHTML=['欄位','IPC'].map(k=>{const L=list.filter(x=>x.route===k);return L.length?`<p>${hint[k]}</p>`+L.map(x=>`<div class="qs-form"><div><b>${x.name}</b><code>${esc(x.q)}</code>${x.bytes>Q.GPSS_MAX?`<em>超過 GPSS 上限 ${Q.GPSS_MAX} Byte，請刪減同義詞</em>`:''}</div><button class="btn-ghost" data-q="${esc(x.q)}">複製</button></div>`).join(''):'';}).join('');
+    const note=google?'<p>已自動補上簡體字，因為 Google Patents 不會轉換繁簡。英文同義詞請自己加，不然會漏掉只有外文的文獻。Google 匯出的 CSV 只有標題，不適合拿來重排。</p>':'';
+    $('qsForms').innerHTML=note+['欄位','IPC'].map(k=>{const L=list.filter(x=>x.route===k);return L.length?`<p>${hint[k]}</p>`+L.map(x=>`<div class="qs-form"><div><b>${x.name}</b><code>${esc(x.q)}</code>${x.bytes>Q.GPSS_MAX?`<em>超過 GPSS 上限 ${Q.GPSS_MAX} Byte，請刪減同義詞</em>`:''}</div><div class="qs-go">${x.url?`<a class="btn-ghost" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">開啟</a>`:''}<button class="btn-ghost" data-q="${esc(x.q)}">複製</button></div></div>`).join(''):'';}).join('');
     $('qsForms').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('qsName').value=b.dataset.q;copy(b.dataset.q,'已複製檢索式');});
   }
   async function add(name,raw){

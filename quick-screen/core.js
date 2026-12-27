@@ -112,17 +112,32 @@
     const n=new Map();for(const i of order.slice(0,top))for(const c of docs[i].ipc||[])n.set(c,(n.get(c)||0)+1);
     return [...n].filter(x=>x[1]>1).sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([code,count])=>({code,count}));
   }
+  const features=text=>String(text).split('\n').map(l=>[...new Set(l.split(/[、，,;；|]|\sOR\s/i).map(t=>t.replace(/[()（）@="“”]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))]).filter(l=>l.length);
+  const day8=s=>{const d=String(s||'').replace(/\D/g,'');return d.length===8?d:'';};
   // GPSS 進階檢索的檢索式。features：每行一個特徵，第一行是必要技術特徵，同義詞用頓號或逗號隔開。
   // 欄位路：逐級收窄；IPC 路：只要求必要特徵，避免引證的 IPC 不同時整篇漏掉。
   function gpssQueries(featureText,ipcText='',before=''){
-    const feats=String(featureText).split('\n').map(l=>[...new Set(l.split(/[、，,;；|]|\sOR\s/i).map(t=>t.replace(/[()（）@="“”]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))]).filter(l=>l.length);
+    const feats=features(featureText);
     if(!feats.length)return [];
-    const g=(t,f='')=>`(${t.join(' OR ')})${f&&'@'+f}`,[key,...rest]=feats,ipc=ipcCodes(ipcText),day=String(before).replace(/\D/g,''),end=day.length===8?[`ID=:${day}`]:[];
+    const g=(t,f='')=>`(${t.join(' OR ')})${f&&'@'+f}`,[key,...rest]=feats,ipc=ipcCodes(ipcText),day=day8(before),end=day?[`ID=:${day}`]:[];
     const and=(...p)=>[...p,...end].join(' AND '),both=`(${g(key,'TI')} OR ${g(key,'CL')})`,any=rest.map(t=>g(t));
     const out=[{route:'欄位',name:'必要特徵限標題或專利範圍',q:and(both,...any)},{route:'欄位',name:'必要特徵限標題',q:and(g(key,'TI'),...any)}];
     if(rest.length)out.push({route:'欄位',name:'必要特徵限標題，其他特徵限專利範圍',q:and(g(key,'TI'),...rest.map(t=>g(t,'CL')))});
     if(ipc.length){const ic=`(${ipc.map(c=>'IC='+c).join(' OR ')})`;out.push({route:'IPC',name:'IPC 加必要特徵（不限欄位）',q:and(ic,g(key))},{route:'IPC',name:'IPC 加必要特徵（限標題或專利範圍）',q:and(ic,both)});}
     return out.map(x=>({...x,bytes:new TextEncoder().encode(x.q).length}));
+  }
+  // Google Patents 的檢索式。2026-12-27 在網站上實測後才定的寫法：
+  // 1. 欄位外面要再包一層括號並寫出 AND。TI=(A) (B) 會讓 B 也只查標題。
+  // 2. 不轉換繁簡，所以每個中文詞都補上簡體。simplify 由呼叫端傳入（網頁用 ZhCanon.chars）。
+  // 3. 網址裡的日期要放在 before 參數，寫在 q 裡會查不到；貼進檢索框則寫 before:publication:日期。
+  function googleQueries(featureText,ipcText='',before='',simplify=t=>t){
+    const feats=features(featureText).map(l=>[...new Set(l.flatMap(t=>[t,simplify(t)]))].map(t=>/\s/.test(t)?`"${t}"`:t));
+    if(!feats.length)return [];
+    const [key,...rest]=feats,or=t=>`(${t.join(' OR ')})`,f=(k,t)=>`(${k}=${or(t)})`,both=`(${f('TI',key)} OR ${f('CL',key)})`,cpc=ipcCodes(ipcText).map(c=>`CPC=${c.replace(/\/0+$/,'')}/low`),day=day8(before);
+    const out=[{route:'欄位',name:'必要特徵限標題或專利範圍',p:[both,...rest.map(or)]},{route:'欄位',name:'必要特徵限標題',p:[f('TI',key),...rest.map(or)]}];
+    if(rest.length)out.push({route:'欄位',name:'必要特徵限標題，其他特徵限專利範圍',p:[f('TI',key),...rest.map(t=>f('CL',t))]});
+    if(cpc.length)out.push({route:'IPC',name:'CPC 加必要特徵（限標題或專利範圍）',p:[or(cpc),both]});
+    return out.map(({route,name,p})=>{const q=p.join(' AND ');return {route,name,q:q+(day?` before:publication:${day}`:''),url:'https://patents.google.com/?q='+encodeURIComponent(q)+(day?`&before=publication:${day}`:'')+'&num=100'};});
   }
   const GPSS_MAX=1900; // GPSS 進階檢索框的上限（中文一字 3 Byte）
   function parseTable(raw){
@@ -159,5 +174,5 @@
     const a=zs(head.map(i=>scores[i])),b=zs(sim),mix=new Map(head.map((i,j)=>[i,a[j]+b[j]]));
     return {order:[...head].sort((x,y)=>mix.get(y)-mix.get(x)).concat(order.slice(VEC_TOP)),sim:Object.fromEntries(head.map((i,j)=>[i,sim[j]]))};
   }
-  return {gpssQueries,ipcTally,ipcCodes,GPSS_MAX,segments,rerank,VEC_TOP,parseTable,merge,coverage,verdict,weakElements,feedbackTerms,roundStats,normId,LOW,HIGH,MIN_DOCS};
+  return {gpssQueries,googleQueries,ipcTally,ipcCodes,GPSS_MAX,segments,rerank,VEC_TOP,parseTable,merge,coverage,verdict,weakElements,feedbackTerms,roundStats,normId,LOW,HIGH,MIN_DOCS};
 });
