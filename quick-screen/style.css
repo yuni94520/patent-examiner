@@ -33,3 +33,12 @@
 .qs-foot{font-size:12px;color:var(--mt);line-height:1.6}
 .qs-vec{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--mt);line-height:1.5;cursor:pointer}
 .qs-vecs{font-size:12.5px;color:var(--a1);margin:0 0 4px}
+.qs-gen{border:1px solid var(--bd);border-radius:var(--rs);padding:10px 14px;margin-bottom:16px;color:var(--tx)}
+.qs-gen summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0}
+.qs-gen .fg{margin-top:10px}.qs-gen p{font-size:12.5px;color:var(--mt);margin:14px 0 4px}
+.qs-two{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.qs-form{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.qs-form>div{min-width:0}.qs-form b{display:block;font-weight:600}.qs-form code{display:block;font-size:12.5px;color:var(--mt);overflow-wrap:anywhere;margin-top:3px}.qs-form em{color:var(--a4);font-style:normal}
+.qs-form button{flex:none}
+@media(max-width:600px){.qs-two{grid-template-columns:1fr}}
+.qs-gen #qsMake{margin-top:12px}

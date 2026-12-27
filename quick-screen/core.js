@@ -12,7 +12,8 @@
     const by=new Map();
     rounds.forEach((r,ri)=>r.citations.forEach((c,i)=>{
       const auto=/^(Citation|TIPO)_\d+$/.test(c.citation_id),key=auto?`${ri}:${c.citation_id}`:normId(c.citation_id),hit=by.get(key),at={round:ri,place:i+1};
-      if(!hit){by.set(key,{id:c.citation_id,text:String(c.citation_text||''),seen:[at]});return;}
+      if(!hit){by.set(key,{id:c.citation_id,text:String(c.citation_text||''),ipc:c.ipc||[],seen:[at]});return;}
+      if(!hit.ipc.length&&c.ipc)hit.ipc=c.ipc;
       if(!hit.seen.some(s=>s.round===ri))hit.seen.push(at);
       if(String(c.citation_text||'').length>hit.text.length)hit.text=String(c.citation_text);
     }));
@@ -82,7 +83,7 @@
     return rounds.map((r,ri)=>({name:r.name,total:r.citations.length,added:docs.filter(d=>d.seen[0].round===ri).length,inTop10:docs.filter((d,i)=>top.has(i)&&d.seen.some(s=>s.round===ri)).length}));
   }
   // 表格（CSV 或從 Excel 複製的 TSV）：看標題列找出號碼、名稱、摘要、請求項。認不出標題列就回傳 null，交給網頁原有的解析器。
-  const HEAD={id:/^(id|publication ?(number|no\.?)|公開[／/]?公告號|公開號|公告號|公開公告號|專利號)$/i,title:/^(title.*|專利名稱.*|名稱.*|發明名稱.*)$/i,abs:/^(abstract.*|摘要.*)$/i,claims:/^(claims?.*|請求項.*|申請專利範圍.*|專利範圍.*)$/i};
+  const HEAD={id:/^(id|publication ?(number|no\.?)|公開[／/]?公告號|公開號|公告號|公開公告號|專利號)$/i,title:/^(title.*|專利名稱.*|名稱.*|發明名稱.*)$/i,abs:/^(abstract.*|摘要.*)$/i,claims:/^(claims?.*|請求項.*|申請專利範圍.*|專利範圍.*)$/i,ipc:/^(ipc.*|國際專利分類.*|國際分類.*)$/i};
   function rowsOf(raw,sep){
     const rows=[];let row=[],f='',q=false;
     for(let i=0;i<raw.length;i++){const ch=raw[i];
@@ -93,8 +94,40 @@
       else f+=ch;}
     row.push(f);rows.push(row);return rows.filter(r=>r.some(x=>x.trim()));
   }
+  // IPC 細分類：「H10B 12/00(2023.01); G06F 3/06」→ ["H10B12/00","G06F3/06"]
+  const ipcCodes=s=>[...new Set([...String(s||'').toUpperCase().matchAll(/([A-H]\d{2}[A-Z])[\s-]*0*(\d{1,4})\/(\d{2,6})/g)].map(m=>`${m[1]}${m[2]}/${m[3]}`))];
+  // 直接從 GPSS 結果頁複製的清單：儲存格內有換行，所以用「序號＋日期」切開每一筆，再依標題列對欄位。
+  function parseGpss(raw){
+    const head=raw.match(/^.*序號\t.*公開公告號\t.*專利名稱.*$/m);if(!head)return null;
+    const cols=head[0].slice(head[0].indexOf('序號')).split('\t').map(x=>x.trim()),at=n=>cols.indexOf(n),body=raw.slice(head.index+head[0].length);
+    const starts=[...body.matchAll(/^[ \t]*\d+[ \t]*\t(?=[^\n]*\d{4}\/\d{2}\/\d{2}\t)/gm)].map(m=>m.index);
+    const citations=starts.map((s,i)=>{
+      const f=body.slice(s,starts[i+1]).trim().split('\t').map(x=>x.trim()),get=n=>at(n)<0?'':f[at(n)]||'';
+      return {citation_id:get('公開公告號'),citation_text:[get('專利名稱'),get('摘要'),get('專利範圍')].filter(Boolean).join('\n'),ipc:ipcCodes(get('IPC'))};
+    }).filter(c=>/^[A-Z]{2}/.test(c.citation_id)&&c.citation_text);
+    return citations.length?{citations,titleOnly:at('摘要')<0&&at('專利範圍')<0}:null;
+  }
+  // 重排前幾名最常見的 IPC 細分類，拿來開 IPC 那一路。
+  function ipcTally(docs,order,{top=30,limit=6}={}){
+    const n=new Map();for(const i of order.slice(0,top))for(const c of docs[i].ipc||[])n.set(c,(n.get(c)||0)+1);
+    return [...n].filter(x=>x[1]>1).sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([code,count])=>({code,count}));
+  }
+  // GPSS 進階檢索的檢索式。features：每行一個特徵，第一行是必要技術特徵，同義詞用頓號或逗號隔開。
+  // 欄位路：逐級收窄；IPC 路：只要求必要特徵，避免引證的 IPC 不同時整篇漏掉。
+  function gpssQueries(featureText,ipcText='',before=''){
+    const feats=String(featureText).split('\n').map(l=>[...new Set(l.split(/[、，,;；|]|\sOR\s/i).map(t=>t.replace(/[()（）@="“”]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))]).filter(l=>l.length);
+    if(!feats.length)return [];
+    const g=(t,f='')=>`(${t.join(' OR ')})${f&&'@'+f}`,[key,...rest]=feats,ipc=ipcCodes(ipcText),day=String(before).replace(/\D/g,''),end=day.length===8?[`ID=:${day}`]:[];
+    const and=(...p)=>[...p,...end].join(' AND '),both=`(${g(key,'TI')} OR ${g(key,'CL')})`,any=rest.map(t=>g(t));
+    const out=[{route:'欄位',name:'必要特徵限標題或專利範圍',q:and(both,...any)},{route:'欄位',name:'必要特徵限標題',q:and(g(key,'TI'),...any)}];
+    if(rest.length)out.push({route:'欄位',name:'必要特徵限標題，其他特徵限專利範圍',q:and(g(key,'TI'),...rest.map(t=>g(t,'CL')))});
+    if(ipc.length){const ic=`(${ipc.map(c=>'IC='+c).join(' OR ')})`;out.push({route:'IPC',name:'IPC 加必要特徵（不限欄位）',q:and(ic,g(key))},{route:'IPC',name:'IPC 加必要特徵（限標題或專利範圍）',q:and(ic,both)});}
+    return out.map(x=>({...x,bytes:new TextEncoder().encode(x.q).length}));
+  }
+  const GPSS_MAX=1900; // GPSS 進階檢索框的上限（中文一字 3 Byte）
   function parseTable(raw){
     raw=String(raw).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+    const gpss=parseGpss(raw);if(gpss)return gpss;
     for(const sep of ['\t',',']){
       const rows=rowsOf(raw,sep);
       for(let h=0;h<Math.min(3,rows.length);h++){ // Google Patents 的 CSV 第一列是檢索網址，標題列在第二列
@@ -102,7 +135,7 @@
         for(const k in HEAD)col[k]=head.map((x,i)=>HEAD[k].test(x)?i:-1).filter(i=>i>=0);
         if(!col.id.length||!col.title.length)continue;
         const pick=(r,k)=>col[k].map(i=>(r[i]||'').trim()).filter(Boolean).join('\n');
-        const citations=rows.slice(h+1).map(r=>({citation_id:col.id.map(i=>(r[i]||'').trim()).find(Boolean)||'',citation_text:[pick(r,'title'),pick(r,'abs'),pick(r,'claims')].filter(Boolean).join('\n')})).filter(c=>c.citation_id&&c.citation_text);
+        const citations=rows.slice(h+1).map(r=>({citation_id:col.id.map(i=>(r[i]||'').trim()).find(Boolean)||'',citation_text:[pick(r,'title'),pick(r,'abs'),pick(r,'claims')].filter(Boolean).join('\n'),ipc:ipcCodes(pick(r,'ipc'))})).filter(c=>c.citation_id&&c.citation_text);
         if(citations.length)return {citations,titleOnly:!col.abs.length&&!col.claims.length};
       }
     }
@@ -126,5 +159,5 @@
     const a=zs(head.map(i=>scores[i])),b=zs(sim),mix=new Map(head.map((i,j)=>[i,a[j]+b[j]]));
     return {order:[...head].sort((x,y)=>mix.get(y)-mix.get(x)).concat(order.slice(VEC_TOP)),sim:Object.fromEntries(head.map((i,j)=>[i,sim[j]]))};
   }
-  return {segments,rerank,VEC_TOP,parseTable,merge,coverage,verdict,weakElements,feedbackTerms,roundStats,normId,LOW,HIGH,MIN_DOCS};
+  return {gpssQueries,ipcTally,ipcCodes,GPSS_MAX,segments,rerank,VEC_TOP,parseTable,merge,coverage,verdict,weakElements,feedbackTerms,roundStats,normId,LOW,HIGH,MIN_DOCS};
 });

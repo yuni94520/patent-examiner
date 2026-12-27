@@ -28,6 +28,11 @@
     $('tab-quick').innerHTML=`<div class="content"><div class="card">
       <div class="card-hd"><div class="step-num">C</div><div class="card-title">競賽快篩</div><div class="card-sub">把每次檢索的結果都貼進來，合併重排，不打分數</div></div>
       <div class="card-body">
+        <details class="qs-gen" id="qsGen"><summary>產生 GPSS 檢索式</summary>
+          <div class="fg"><label for="qsFeat">技術特徵與同義詞</label><textarea id="qsFeat" rows="4" placeholder="一行一個特徵，第一行放必要技術特徵。同義詞用頓號隔開，例如：&#10;電容、電容器&#10;溝槽、凹槽&#10;介電層、絕緣層"></textarea></div>
+          <div class="qs-two"><div class="fg"><label for="qsIpc">IPC 細分類（選填，建議 3 到 5 個）</label><input type="text" id="qsIpc" placeholder="H10B 12/00、H10D 1/68"></div>
+          <div class="fg"><label for="qsDate">公開日不晚於（選填）</label><input type="text" id="qsDate" inputmode="numeric" placeholder="20240828"></div></div>
+          <button class="btn-ghost" id="qsMake">產生檢索式</button><div id="qsForms" aria-live="polite"></div></details>
         <div class="fg"><label for="qsClaim">請求項</label><textarea id="qsClaim" rows="5" placeholder="貼上請求項"></textarea></div>
         <div class="fg"><label for="qsName">這次的檢索式（選填，方便比較哪個式子有用）</label><input type="text" id="qsName" placeholder="例如 (電容 OR capacitor) AND (溝槽 OR trench)"></div>
         <div class="fg"><label for="qsRaw">檢索結果</label><textarea id="qsRaw" rows="7" placeholder="貼上檢索平台的清單，或從 Excel 連同標題列一起複製。內容要有摘要，有請求項更好；只有標題幾乎排不出來。"></textarea></div>
@@ -37,9 +42,18 @@
       </div></div></div>`;
     try{$('qsVec').checked=localStorage.getItem(VEC.key)==='1';}catch{}
     $('qsVec').onchange=e=>{try{localStorage.setItem(VEC.key,e.target.checked?'1':'0');}catch{}};
+    $('qsMake').onclick=make;
     $('qsAdd').onclick=()=>add($('qsName').value.trim(),$('qsRaw').value);
     $('qsFile').onchange=async e=>{for(const f of e.target.files)await add(f.name.replace(/\.\w+$/,''),await f.text());e.target.value='';};
     $('qsReset').onclick=()=>{rounds.length=0;read.clear();last=null;$('qsOut').innerHTML='';$('qsRaw').value='';$('qsName').value='';};
+  }
+  const copy=(text,msg)=>navigator.clipboard?.writeText(text).then(()=>toast(msg)).catch(()=>toast('瀏覽器不允許複製',true));
+  function make(){
+    const list=Q.gpssQueries($('qsFeat').value,$('qsIpc').value,$('qsDate').value);
+    if(!list.length){toast('請先填必要技術特徵',true);return;}
+    const hint={'欄位':'欄位路：從上往下越來越窄，先用篇數讀得完的那一式。','IPC':'IPC 路：另外跑，不要併進欄位路。引證的 IPC 可能和你選的不同。'};
+    $('qsForms').innerHTML=['欄位','IPC'].map(k=>{const L=list.filter(x=>x.route===k);return L.length?`<p>${hint[k]}</p>`+L.map(x=>`<div class="qs-form"><div><b>${x.name}</b><code>${esc(x.q)}</code>${x.bytes>Q.GPSS_MAX?`<em>超過 GPSS 上限 ${Q.GPSS_MAX} Byte，請刪減同義詞</em>`:''}</div><button class="btn-ghost" data-q="${esc(x.q)}">複製</button></div>`).join(''):'';}).join('');
+    $('qsForms').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('qsName').value=b.dataset.q;copy(b.dataset.q,'已複製檢索式');});
   }
   async function add(name,raw){
     const claim=$('qsClaim').value.trim();
@@ -73,11 +87,11 @@
     }
     const elv=sentenceTermVectors(els),scores=CitationRanker.score(elv,vecs);
     const order=scores.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]),cov=Q.coverage(sentenceTermVectors(els.map(e=>compressClaimElement(e,Infinity)||e)),vecs),verdict=Q.verdict(scores);
-    last={claim,docs,texts,els,scores,order,cov,verdict,weak:Q.weakElements(cov,order),terms:verdict.level==='red'?[]:Q.feedbackTerms(claim,texts,order,{isTerm:termFilter(elv)}),stats:Q.roundStats(rounds,docs,order),ms:performance.now()-t0,vec:''};
+    last={claim,docs,texts,els,scores,order,cov,verdict,weak:Q.weakElements(cov,order),terms:verdict.level==='red'?[]:Q.feedbackTerms(claim,texts,order,{isTerm:termFilter(elv)}),ipc:Q.ipcTally(docs,order),stats:Q.roundStats(rounds,docs,order),ms:performance.now()-t0,vec:''};
     draw();
     if(!$('qsVec').checked)return;
     const now=last;now.vec='向量複排中';draw(); // 關鍵詞名次先顯示，向量算完再更新
-    try{const v=await Q.rerank(claim,texts,scores,order,embed);if(last!==now)return;now.order=v.order;now.sim=v.sim;now.stats=Q.roundStats(rounds,docs,v.order);now.vec='已用向量複排前 '+Math.min(Q.VEC_TOP,docs.length)+' 名';}
+    try{const v=await Q.rerank(claim,texts,scores,order,embed);if(last!==now)return;now.order=v.order;now.sim=v.sim;now.ipc=Q.ipcTally(docs,v.order);now.stats=Q.roundStats(rounds,docs,v.order);now.vec='已用向量複排前 '+Math.min(Q.VEC_TOP,docs.length)+' 名';}
     catch(e){console.warn(e);now.vec='向量複排沒有完成（'+e.message+'），目前是關鍵詞名次';}
     draw();
   }
@@ -96,6 +110,7 @@
       <div class="qs-next"><h4>下一個檢索式可以怎麼改</h4>
         <p>${r.weak.length?'前 5 篇都沒對到的特徵：'+r.weak.map(w=>`<em>${w.index+1}. ${short(r.els[w.index])}</em>`).join(''):'前 5 篇合起來，每個特徵都有部分用詞對到。'}</p>
         ${r.verdict.level==='red'?'<p>前幾名都不像，從它們挑同義詞會被帶偏，所以這次不建議新詞。請先放寬詞組或改用 IPC。</p>':''}
+        ${r.ipc.length?`<p>前 30 名最常見的 IPC（點一下加到檢索式產生器）：</p><div class="qs-terms">${r.ipc.map(x=>`<button data-ipc="${x.code}">${x.code}（${x.count} 篇）</button>`).join('')}</div>`:''}
         ${r.terms.length?`<p>前 5 篇常用、但請求項沒寫的詞（點一下複製）：</p><div class="qs-terms">${r.terms.map(t=>`<button data-term="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
       </div>
       <table class="qs-stat"><thead><tr><th>檢索式</th><th>篇數</th><th>新增</th><th>進前 10</th></tr></thead><tbody>${r.stats.map((s,i)=>`<tr><td>式 ${i+1}　${esc(s.name)}</td><td>${s.total}</td><td>${s.added}</td><td>${s.inTop10}</td></tr>`).join('')}</tbody></table>
@@ -103,7 +118,8 @@
       <ol class="qs-list">${r.order.slice(0,30).map(row).join('')}</ol>
       <p class="qs-foot">共 ${r.docs.length} 篇（已去重複），列出前 30 篇，耗時 ${(r.ms/1000).toFixed(1)} 秒。小方塊依序是各特徵：亮色代表用詞對到一半以上，斜線代表無法比較。接近度只用來排序，不是相似度分數。</p>`;
     $('qsOut').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const {id,m}=b.dataset;if(read.get(id)===m)read.delete(id);else read.set(id,m);draw();});
-    $('qsOut').querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.term).then(()=>toast('已複製：'+b.dataset.term)).catch(()=>toast('瀏覽器不允許複製',true));});
+    $('qsOut').querySelectorAll('[data-term]').forEach(b=>b.onclick=()=>copy(b.dataset.term,'已複製：'+b.dataset.term));
+    $('qsOut').querySelectorAll('[data-ipc]').forEach(b=>b.onclick=()=>{const el=$('qsIpc'),have=Q.ipcCodes(el.value);if(!have.includes(b.dataset.ipc))have.push(b.dataset.ipc);el.value=have.join('、');$('qsGen').open=true;if($('qsFeat').value.trim())make();toast('已加入 '+b.dataset.ipc);});
   }
   mount();window.QuickScreenUI={result:()=>last,rounds};
 })();
