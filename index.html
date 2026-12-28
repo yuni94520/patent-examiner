@@ -645,7 +645,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <div class="logo-text">專利相似度比對</div>
     <div class="logo-sub">Patent Similarity Analyzer</div>
   </div>
-  <span class="logo-ver">v4.10.1 拆分測試</span>
+  <span class="logo-ver">v4.11.0 拆分測試</span>
   <span class="hdr-clock" id="hdrClock"></span>
   <button class="hdr-btn" onclick="document.getElementById('lexDlg').showModal()">同義詞詞庫<span class="hdr-dot" id="lexDot"></span></button>
   <button class="hdr-btn" onclick="document.getElementById('helpDlg').showModal()">使用說明</button>
@@ -668,6 +668,7 @@ details.records .db-panel{margin:0 0 1rem;}
     <p>首屏只顯示分數。點分數下方的「[+] 分析細節」，可以看等級、審查官尺度、預測核駁類型、分數原因、請求項摘要，以及排序分數、S／X／U 驗證、元件證據、8D 結構四層明細。</p>
     <h4>04 批量引證</h4>
     <p>同一組請求項一次比多篇引證。引證清單可直接貼 TIPO 檢索結果、PQAI 的 TSV，或用「引證1(公開號)」「D1(公開號)」標記。排序依「與請求項的接近度」：本批引證都有的通用詞幾乎不加分，少數引證才有的關鍵詞加分最多，所以第一名的分數不一定最高；每列只顯示名次、引證和分數，點一下那列才展開原因與指標。</p>
+    <p><b>Claim chart：</b>一列一篇引證、一欄一個要件。上方列出能對應最多要件的組合；點任一格可看段落，按「有對應」或「沒對應」會改變該格與建議組合，不影響其他分頁的分數；也可以直接改判。下方的逐特徵對照表列出段落號、原文、詞庫對應和對應度（0 到 1，由系統的要件分數換算），接著是差異特徵和引用前請確認，可下載 Word 或複製成意見書的「特徵【[0012] 原文】」格式。</p>
     <h4>05 審查官確認</h4>
     <p>單篇結果下方可按「確認為相關引證」或「確認不相關」，紀錄會存在這台電腦的瀏覽器，頁面最下方「驗證紀錄與稽核留痕」可匯出。</p>
     <p><b>審查結論分：</b>點選審查結論（單篇全部揭露、單篇加簡單變更、需要第二篇引證、不足以核駁），系統依您的區間給分。結論由您判斷，不影響相似度和排序。</p>
@@ -725,6 +726,7 @@ details.records .db-panel{margin:0 0 1rem;}
       <button class="tab-btn active" onclick="switchTab('compare',this)">② 相似度比對</button>
       <button class="tab-btn" onclick="switchTab('multi',this)">②b 批量引證</button>
       <button class="tab-btn" onclick="switchTab('quick',this);loadQuickScreen()">②c 競賽快篩</button>
+      <button class="tab-btn" onclick="switchTab('chart',this);loadClaimChart()">②d Claim chart</button>
       <button class="tab-btn" onclick="switchTab('rebuttal',this)">③ 申復判斷</button>
       <button class="tab-btn" onclick="switchTab('draft',this)">④ 意見稿</button>
     </div>
@@ -889,6 +891,9 @@ details.records .db-panel{margin:0 0 1rem;}
 
     <!-- ══ TAB 2c: 競賽快篩（quick-screen/，點分頁時才載入） ══ -->
     <div class="tab-pane" id="tab-quick"></div>
+
+    <!-- ══ TAB 2d: Claim chart（內容在 claim-chart/，點分頁才載入） ══ -->
+    <div class="tab-pane" id="tab-chart"></div>
 
     <!-- ══ TAB 3: 關鍵字 ══ -->
     <div class="tab-pane" id="tab-keyword">
